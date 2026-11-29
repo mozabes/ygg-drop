@@ -1,0 +1,28 @@
+// Spectrum rain: a spectrum line hangs from the top and the whole buffer
+// slides down, faster on bass. Colour comes from position, in comp.
+
+@init
+decay = 0.99;
+wave_mode = 3;
+wave_y = 0.93;
+wave_scale = -0.6;
+wave_thick = 2;
+wave_a = 0.9;
+
+@frame
+dy = -0.004 - 0.006*bass_att;
+q1 = time;
+
+@warp
+fn warp(p: Pixel) -> vec3f {
+  return mix(tex_main_clamp(p.uv), blur1(p.uv), 0.1);
+}
+
+@comp
+#include "color"
+
+fn comp(p: Pixel) -> vec3f {
+  let c = tex_main_clamp(p.uv) + blur2(p.uv) * 0.4;
+  let tint = hsv2rgb(vec3f(p.uv_orig.x * 0.7 + u.q1 * 0.03, 0.7, 1.0));
+  return tonemap(c * tint * mix(1.4, 0.6, p.uv_orig.y));
+}

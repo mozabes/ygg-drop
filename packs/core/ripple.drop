@@ -1,0 +1,34 @@
+// Ripple: per-pixel motion. Zoom oscillates with distance from the centre,
+// so rings travel outward; bass sets their strength.
+
+@init
+decay = 0.975;
+wave_mode = 4;
+wave_thick = 2;
+wave_additive = 1;
+
+@frame
+q1 = bass_att;
+q2 = time;
+wave_r = 1;
+wave_g = 0.4 + 0.3*sin(time);
+wave_b = 0.6;
+
+@warp
+fn motion(m: Motion, p: Pixel) -> Motion {
+  var o = m;
+  o.zoom = 1.0 + 0.02 * sin(p.rad * 28.0 - u.q2 * 4.0) * u.q1;
+  o.rot = 0.01 * cos(p.rad * 12.0 - u.q2);
+  return o;
+}
+
+fn warp(p: Pixel) -> vec3f {
+  return tex_main(p.uv) * vec3f(0.99, 0.995, 1.0);
+}
+
+@comp
+#include "color"
+
+fn comp(p: Pixel) -> vec3f {
+  return tonemap(tex_main_clamp(p.uv) + blur2(p.uv) * 0.5);
+}

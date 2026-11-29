@@ -1,0 +1,35 @@
+// Kaleido: an ordinary warped scope in the feedback loop; the kaleidoscope
+// only happens in comp, so it never feeds back on itself.
+
+@init
+decay = 0.97;
+wave_mode = 1;
+wave_thick = 3;
+wave_scale = 1.5;
+q1 = 6;
+
+@frame
+zoom = 0.99 + 0.02*bass_att;
+rot = 0.005;
+warp = 0.5 + mid_att;
+q2 = time*0.1;
+wave_r = 0.5 + 0.5*sin(time*0.5);
+wave_g = 0.5 + 0.5*sin(time*0.7 + 1);
+wave_b = 0.8;
+
+@warp
+fn warp(p: Pixel) -> vec3f {
+  return tex_main(p.uv) * 0.9 + blur1(p.uv) * 0.12;
+}
+
+@comp
+#include "space"
+#include "color"
+
+fn comp(p: Pixel) -> vec3f {
+  var q = aspect_uv(p.uv_orig) * rot2(u.q2);
+  q = kaleido(q, u.q1);
+  let uv = mirror_uv(from_aspect(q));
+  let c = tex_main_clamp(uv) + blur1(uv) * 0.5;
+  return tonemap(hue_shift(c, u.time * 0.02));
+}

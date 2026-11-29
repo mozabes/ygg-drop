@@ -1,0 +1,31 @@
+// Plasma: no waveform. Colour is injected from 3D noise wherever the noise
+// is high, scaled by bass, and the classic warp/zoom smears it around.
+
+@init
+decay = 0.95;
+wave_mode = 0;
+
+@frame
+zoom = 1.01;
+rot = 0.003*sin(time*0.2);
+warp = 1 + bass_att;
+q1 = time*0.1;
+q2 = bass;
+
+@warp
+#include "color"
+
+fn warp(p: Pixel) -> vec3f {
+  let prev = tex_main(p.uv);
+  let n = noisevol_lq(vec3f(p.uv_orig * 2.0, u.q1)).xyz;
+  let inject = palette(n.x + u.time * 0.05, vec3f(0.5), vec3f(0.5), vec3f(1.0), vec3f(0.0, 0.33, 0.67));
+  let amt = 0.04 * smoothstep(0.55, 0.9, n.y) * u.q2;
+  return prev + inject * amt;
+}
+
+@comp
+#include "color"
+
+fn comp(p: Pixel) -> vec3f {
+  return tonemap(tex_main_clamp(p.uv) * 1.2 + blur1(p.uv) * 0.3 + blur3(p.uv) * 0.3);
+}

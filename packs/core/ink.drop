@@ -1,0 +1,40 @@
+// Ink: the feedback is advected along curl noise, so the spectrum line
+// at the bottom smokes upward. Mids stir harder.
+
+@init
+decay = 0.985;
+wave_mode = 3;
+wave_y = 0.08;
+wave_thick = 2;
+wave_additive = 1;
+wave_a = 0.5;
+
+@frame
+q1 = time*0.05;
+q2 = 0.002 + 0.004*mid_att;
+wave_r = 0.3;
+wave_g = 0.6 + 0.4*sin(time*0.3);
+wave_b = 1;
+
+@warp
+#include "noise"
+
+fn motion(m: Motion, p: Pixel) -> Motion {
+  var o = m;
+  let f = curl(aspect_uv(p.uv_orig) * 3.0 + u.q1);
+  o.dx = f.x * u.q2;
+  o.dy = f.y * u.q2 + 0.0015; // drift upward
+  return o;
+}
+
+fn warp(p: Pixel) -> vec3f {
+  // slight unsharp mask keeps the wisps crisp as they diffuse
+  let c = tex_main(p.uv);
+  return c + (c - blur1(p.uv)) * 0.08;
+}
+
+@comp
+fn comp(p: Pixel) -> vec3f {
+  let c = tex_main_clamp(p.uv);
+  return pow(c, vec3f(0.85)) * 1.1 + blur2(p.uv) * 0.25;
+}

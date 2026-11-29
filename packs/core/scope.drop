@@ -1,0 +1,25 @@
+// Scope: the classic oscilloscope with a soft glow. Smallest useful preset;
+// duplicate it as a starting point.
+
+@init
+decay = 0.92;
+wave_mode = 1;
+wave_thick = 2.5;
+wave_scale = 1.5;
+
+@frame
+zoom = 1 + 0.02*(vol_att - 1);
+dy = 0.002;
+wave_r = 0.6 + 0.4*sin(time*0.7);
+wave_g = 0.6 + 0.4*sin(time*0.9 + 2);
+wave_b = 0.6 + 0.4*sin(time*1.1 + 4);
+
+@warp
+fn warp(p: Pixel) -> vec3f {
+  return tex_main_clamp(p.uv);
+}
+
+@comp
+fn comp(p: Pixel) -> vec3f {
+  return tex_main_clamp(p.uv) + blur1(p.uv) * 0.8 + blur2(p.uv) * 0.6;
+}
