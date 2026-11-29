@@ -78,5 +78,7 @@ export default defineConfig({
     // Saving from the editor writes these; don't let that trigger a page reload.
     watch: { ignored: ['**/packs/**', '**/lib/**'] },
   },
+  // ygg-ui is linked from ../ygg-ui, which has its own React for Storybook; force one copy.
+  resolve: { dedupe: ['react', 'react-dom'] },
   build: { target: 'es2022' },
 });

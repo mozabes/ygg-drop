@@ -3,7 +3,7 @@ import { EditorState, type Extension } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 import { basicSetup } from 'codemirror';
 import { indentWithTab } from '@codemirror/commands';
-import { oneDark } from '@codemirror/theme-one-dark';
+import { yggEditorTheme } from './editorTheme.js';
 import { setDiagnostics, lintGutter, type Diagnostic as CmDiagnostic } from '@codemirror/lint';
 import type { Diagnostic } from '../gpu/compile.js';
 import { wgsl, frameJs } from './languages.js';
@@ -30,11 +30,10 @@ export function CodeEditor({ docKey, value, language, diagnostics, libNames, onC
   const extensions = (lang: 'js' | 'wgsl'): Extension[] => [
     basicSetup,
     keymap.of([indentWithTab, { key: 'Mod-s', preventDefault: true, run: () => { cb.current.onSave(); return true; } }]),
-    oneDark,
+    yggEditorTheme,
     lintGutter(),
     lang === 'wgsl' ? wgsl(() => cb.current.libNames()) : frameJs(),
     EditorView.updateListener.of(u => { if (u.docChanged) cb.current.onChange(u.state.doc.toString()); }),
-    EditorView.theme({ '&': { height: '100%' }, '.cm-scroller': { fontFamily: 'var(--mono)' } }),
   ];
 
   useEffect(() => {

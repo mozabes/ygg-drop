@@ -1,0 +1,63 @@
+/* Layout only. Colours, fonts and radii come from ygg-ui tokens (themed in theme.css). */
+html, body, #root { height: 100%; margin: 0; overflow: hidden; }
+
+.app { height: 100%; }
+
+/* ── visualizer ── */
+.viz { position: relative; height: 100%; background: #000; overflow: hidden; }
+.viz canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.viz-status { position: absolute; inset: 0; display: grid; place-items: center; padding: var(--ygg-spacing-x-large); color: var(--ygg-text-muted); text-align: center; }
+
+.overlay {
+  position: absolute; inset: 0 0 auto 0; padding: var(--ygg-spacing-small);
+  display: flex; flex-direction: column; gap: var(--ygg-spacing-x-small);
+  opacity: 0.3; transition: opacity var(--ygg-transition-medium) ease;
+}
+.overlay:hover, .overlay:focus-within { opacity: 1; }
+.overlay-bar {
+  display: flex; width: 100%; min-width: 0;
+  background: color-mix(in srgb, var(--ygg-panel-background-color) 78%, transparent);
+  backdrop-filter: blur(6px);
+}
+.grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mono { font-family: var(--ygg-font-mono); font-size: var(--ygg-font-size-small); }
+.muted { color: var(--ygg-text-muted); }
+.duration { width: 7rem; }
+
+.meters { display: flex; gap: 3px; height: 1.25rem; padding-inline: var(--ygg-spacing-x-small); }
+.meter { width: 0.5rem; height: 100%; display: flex; align-items: flex-end; overflow: hidden; border-radius: 2px; background: var(--ygg-surface-raised-color); }
+.meter > div { width: 100%; height: 100%; transform-origin: bottom; transform: scaleY(0); }
+.meter:nth-child(1) > div { background: var(--ygg-color-rose-400); }
+.meter:nth-child(2) > div { background: var(--ygg-color-primary-400); }
+.meter:nth-child(3) > div { background: var(--ygg-color-sky-400); }
+.seek { height: 6px; overflow: hidden; cursor: pointer; border-radius: var(--ygg-border-radius-pill); background: color-mix(in srgb, var(--ygg-body-color) 12%, transparent); }
+.seek > div { height: 100%; transform-origin: left; transform: scaleX(0); background: var(--ygg-color-primary-500); }
+
+/* ── editor ── */
+.editor { height: 100%; background: var(--ygg-panel-background-color); }
+.browser { height: 100%; display: flex; flex-direction: column; min-height: 0; }
+.browser-actions { display: flex; flex-wrap: wrap; gap: 2px; padding: var(--ygg-spacing-x-small); border-bottom: 1px solid var(--ygg-panel-border-color); }
+.browser-tree { flex: 1; min-height: 0; overflow: auto; padding-block: var(--ygg-spacing-x-small); font-family: var(--ygg-font-mono); font-size: var(--ygg-font-size-small); }
+.browser-foot { padding: var(--ygg-spacing-x-small) var(--ygg-spacing-small); border-top: 1px solid var(--ygg-panel-border-color); color: var(--ygg-text-faint); font-size: var(--ygg-font-size-x-small); }
+.dirty { color: var(--ygg-tint-warning-foreground); margin-inline-start: 0.35em; font-size: 0.7em; }
+.tab-err { color: var(--ygg-tint-danger-foreground); margin-inline-start: 0.35em; font-weight: var(--ygg-font-weight-bold); }
+
+.editor-main { height: 100%; display: flex; flex-direction: column; min-width: 0; }
+.editor-tabs { flex: 1; min-height: 0; }
+.code-editor { flex: 1; min-height: 0; overflow: hidden; }
+.code-editor .cm-editor { height: 100%; }
+.reference { flex: 1; min-height: 0; overflow: auto; }
+.reference pre { margin: 0; }
+
+.problems {
+  flex: none; max-height: 22%; overflow-y: auto; padding: var(--ygg-spacing-x-small) var(--ygg-spacing-small);
+  border-top: 1px solid var(--ygg-panel-border-color);
+  font-family: var(--ygg-font-mono); font-size: var(--ygg-font-size-x-small);
+}
+.problems .ok { color: var(--ygg-tint-success-foreground); }
+.problems button {
+  display: block; width: 100%; padding: 2px 0; text-align: start; white-space: pre-wrap;
+  font: inherit; color: var(--ygg-body-color); background: none; border: 0; cursor: pointer;
+}
+.problems .error b { color: var(--ygg-tint-danger-foreground); }
+.problems .warning b { color: var(--ygg-tint-warning-foreground); }

@@ -35,7 +35,7 @@ const wgslParser: StreamParser<{ comment: boolean }> = {
       const word = w[0];
       if (KEYWORDS.has(word)) return 'keyword';
       if (TYPES.test(word)) return 'typeName';
-      if (BUILTIN_FNS.has(word) || PRELUDE_FNS.has(word)) return 'function(variableName)';
+      if (BUILTIN_FNS.has(word) || PRELUDE_FNS.has(word)) return 'variableName.function';
       if (word === 'u') return 'variableName.special';
       return 'variableName';
     }

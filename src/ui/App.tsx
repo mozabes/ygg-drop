@@ -1,5 +1,9 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import { initWebGPU, createLoop } from 'ygg-engine';
+import {
+  AlertDialog, Button, Checkbox, Code, Dialog, Input, NumberInput, Splitter, Tabs, Toolbar, ToolbarSeparator,
+  ToastProvider, TreeView, useHotkeys, useToast, type TreeNode,
+} from '@mozabes/ygg-ui';
 import { Visualizer, type Diagnostics } from '../visualizer.js';
 import { Library, presetPath, libPath, safeName } from '../library.js';
 import { parsePreset, serializePreset, BLANK_PRESET, SECTIONS, type Section, type Preset } from '../preset.js';
@@ -20,9 +24,10 @@ function saveJSON(key: string, v: unknown) {
 }
 
 type Tab = Section | `lib:${string}` | 'ref';
-type Pending =
-  | { kind: 'new-preset' } | { kind: 'duplicate' } | { kind: 'rename' } | { kind: 'new-pack' } | { kind: 'new-lib' }
-  | null;
+type NameAction = 'new-preset' | 'duplicate' | 'rename' | 'new-pack' | 'new-lib';
+const NAME_TITLES: Record<NameAction, string> = {
+  'new-preset': 'New preset', duplicate: 'Duplicate preset', rename: 'Rename preset', 'new-pack': 'New pack', 'new-lib': 'New lib file',
+};
 
 function debounce<A extends unknown[]>(ms: number, fn: (...a: A) => void) {
   let t = 0;
@@ -30,6 +35,14 @@ function debounce<A extends unknown[]>(ms: number, fn: (...a: A) => void) {
 }
 
 export function App() {
+  return (
+    <ToastProvider position="bottom">
+      <DropApp />
+    </ToastProvider>
+  );
+}
+
+function DropApp() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const paneRef = useRef<HTMLDivElement>(null);
   const meterRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -37,6 +50,7 @@ export function App() {
   const seekRef = useRef<HTMLDivElement>(null);
   const viz = useRef<Visualizer | null>(null);
   const library = useRef(new Library()).current;
+  const { toast } = useToast();
 
   const [status, setStatus] = useState<'loading' | 'ready' | string>('loading');
   const [, bump] = useReducer((x: number) => x + 1, 0);
@@ -50,11 +64,13 @@ export function App() {
   const [audioLabel, setAudioLabel] = useState('');
   const [playing, setPlaying] = useState(false);
   const [overlay, setOverlay] = useState(true);
-  const [pending, setPending] = useState<Pending>(null);
-  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
-  const [toast, setToast] = useState('');
+  const [naming, setNaming] = useState<NameAction | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<string[]>(() => [`pack:${prefs.pack}`, 'lib']);
 
-  const say = useCallback((m: string) => { setToast(m); window.setTimeout(() => setToast(t => (t === m ? '' : t)), 3500); }, []);
+  const say = useCallback((message: string, variant: 'neutral' | 'danger' | 'success' = 'neutral') => {
+    toast({ message, variant, duration: 3500 });
+  }, [toast]);
   const updatePrefs = (p: Partial<Prefs>) => setPrefs(prev => ({ ...prev, ...p }));
   useEffect(() => saveJSON(PREFS_KEY, prefs), [prefs]);
   useEffect(() => saveJSON(DRAFTS_KEY, drafts), [drafts]);
@@ -139,11 +155,13 @@ export function App() {
     const path = presetPath(pack, name);
     setCurrent({ pack, name });
     updatePrefs({ pack, preset: name });
+    setExpanded(e => (e.includes(`pack:${pack}`) ? e : [...e, `pack:${pack}`]));
+    if (tab.startsWith('lib:') || tab === 'ref') setTab('frame');
     const v = viz.current;
     if (!v) return;
     v.setLib(effectiveLib(d));
     void v.load(parsePreset(d[path] ?? library.files[path] ?? ''));
-  }, [drafts, effectiveLib, library]);
+  }, [drafts, effectiveLib, library, tab]);
 
   const step = useCallback((dir: 1 | -1) => {
     if (!current) return;
@@ -198,19 +216,22 @@ export function App() {
     compileSection(s, next);
   };
 
+  const activePath = tab.startsWith('lib:') ? libPath(tab.slice(4)) : curPath;
+  const activeDirty = !!activePath && drafts[activePath] !== undefined;
+
   const save = async () => {
-    const path = tab.startsWith('lib:') ? libPath(tab.slice(4)) : curPath;
+    const path = activePath;
     if (!path || drafts[path] === undefined) return;
     try {
       await library.write(path, drafts[path]);
       setDrafts(d => { const n = { ...d }; delete n[path]; return n; });
-      say(`saved ${path}${library.persistsToDisk ? '' : ' (browser storage)'}`);
+      say(`saved ${path}${library.persistsToDisk ? '' : ' (browser storage)'}`, 'success');
       bump();
-    } catch (e) { say(`save failed: ${(e as Error).message}`); }
+    } catch (e) { say(`save failed: ${(e as Error).message}`, 'danger'); }
   };
 
   const revert = () => {
-    const path = tab.startsWith('lib:') ? libPath(tab.slice(4)) : curPath;
+    const path = activePath;
     if (!path || drafts[path] === undefined) return;
     const n = { ...drafts };
     delete n[path];
@@ -221,24 +242,24 @@ export function App() {
 
   // ── pack / preset / lib management ───────────────────────────────────
   const browsePack = prefs.pack;
+
   const submitName = async (raw: string) => {
     const name = safeName(raw);
-    const p = pending;
-    setPending(null);
+    const action = naming;
+    setNaming(null);
     try {
-      if (p?.kind === 'new-pack') {
+      if (action === 'new-pack') {
         await library.write(presetPath(name, 'untitled'), serializePreset(BLANK_PRESET));
-        updatePrefs({ pack: name });
         bump();
         select(name, 'untitled');
-      } else if (p?.kind === 'new-preset' || p?.kind === 'duplicate') {
+      } else if (action === 'new-preset' || action === 'duplicate') {
         const path = presetPath(browsePack, name);
         if (path in library.files) throw new Error(`${name} already exists in ${browsePack}`);
-        const text = p.kind === 'duplicate' && curPath ? textOf(curPath) : serializePreset(BLANK_PRESET);
+        const text = action === 'duplicate' && curPath ? textOf(curPath) : serializePreset(BLANK_PRESET);
         await library.write(path, text);
         bump();
         select(browsePack, name);
-      } else if (p?.kind === 'rename' && current) {
+      } else if (action === 'rename' && current) {
         const to = presetPath(current.pack, name);
         await library.rename(presetPath(current.pack, current.name), to);
         if (curPath && drafts[curPath] !== undefined) {
@@ -247,19 +268,20 @@ export function App() {
         setCurrent({ pack: current.pack, name });
         updatePrefs({ preset: name });
         bump();
-      } else if (p?.kind === 'new-lib') {
+      } else if (action === 'new-lib') {
         const path = libPath(name);
         if (path in library.files) throw new Error(`lib/${name} already exists`);
         await library.write(path, `// lib/${name}.wgsl — use with #include "${name}"\n\n`);
         bump();
         setTab(`lib:${name}`);
       }
-    } catch (e) { say((e as Error).message); }
+    } catch (e) { say((e as Error).message, 'danger'); }
   };
 
-  const deletePath = async (path: string) => {
-    if (confirmDelete !== path) { setConfirmDelete(path); window.setTimeout(() => setConfirmDelete(c => (c === path ? null : c)), 3000); return; }
-    setConfirmDelete(null);
+  const confirmDelete = async () => {
+    const path = deleting;
+    setDeleting(null);
+    if (!path) return;
     await library.remove(path);
     setDrafts(d => { const n = { ...d }; delete n[path]; return n; });
     bump();
@@ -269,6 +291,7 @@ export function App() {
       else setCurrent(null);
     }
     if (path.startsWith('lib/')) { setTab('frame'); relink(effectiveLib(drafts)); }
+    say(`deleted ${path}`);
   };
 
   const exportPack = () => {
@@ -285,8 +308,9 @@ export function App() {
       if (file.name.endsWith('.json')) {
         const name = await library.importPack(await file.text());
         updatePrefs({ pack: name });
+        setExpanded(e => [...e, `pack:${name}`]);
         bump();
-        say(`imported pack ${name}`);
+        say(`imported pack ${name}`, 'success');
       } else if (file.name.endsWith('.drop')) {
         const name = safeName(file.name.replace(/\.drop$/, ''));
         await library.write(presetPath(browsePack, name), await file.text());
@@ -295,231 +319,266 @@ export function App() {
       } else if (file.type.startsWith('audio/') || file.type.startsWith('video/') || /\.(mp3|flac|wav|ogg|m4a|aac|opus|webm)$/i.test(file.name)) {
         await viz.current?.audio.playFile(file);
         setAudioLabel(file.name);
-      } else say(`don't know what to do with ${file.name}`);
-    } catch (e) { say((e as Error).message); }
+      } else say(`don't know what to do with ${file.name}`, 'danger');
+    } catch (e) { say((e as Error).message, 'danger'); }
   };
 
   // ── audio ─────────────────────────────────────────────────────────────
   const fileInput = useRef<HTMLInputElement>(null);
   const packInput = useRef<HTMLInputElement>(null);
   const useMic = async () => {
-    try { await viz.current?.audio.useMic(); setAudioLabel('Microphone'); } catch (e) { say((e as Error).message); }
+    try { await viz.current?.audio.useMic(); setAudioLabel('Microphone'); } catch (e) { say((e as Error).message, 'danger'); }
   };
   const useTab = async () => {
-    try { await viz.current?.audio.useTab(); setAudioLabel('Tab audio'); } catch (e) { say((e as Error).message); }
+    try { await viz.current?.audio.useTab(); setAudioLabel('Tab audio'); } catch (e) { say((e as Error).message, 'danger'); }
   };
   const togglePlay = () => {
     const el = viz.current?.audio.element;
     if (!el?.src) return;
     if (el.paused) void el.play(); else el.pause();
   };
-  const seek = (e: React.MouseEvent<HTMLDivElement>) => {
+  const seek = (e: MouseEvent<HTMLDivElement>) => {
     const el = viz.current?.audio.element;
     if (!el?.duration) return;
     const r = e.currentTarget.getBoundingClientRect();
     el.currentTime = ((e.clientX - r.left) / r.width) * el.duration;
   };
 
-  // ── keys ──────────────────────────────────────────────────────────────
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement;
-      if (t.closest('.cm-editor') || t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA') return;
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      switch (e.key) {
-        case 'e': case 'E': updatePrefs({ editorOpen: !prefs.editorOpen }); break;
-        case 'ArrowRight': case 'n': step(1); break;
-        case 'ArrowLeft': case 'p': step(-1); break;
-        case 'f': case 'F':
-          if (document.fullscreenElement) void document.exitFullscreen();
-          else void paneRef.current?.requestFullscreen();
-          break;
-        case 'c': case 'C': viz.current?.renderer.clear(); break;
-        case 'h': case 'H': setOverlay(o => !o); break;
-        case ' ': e.preventDefault(); togglePlay(); break;
-        default: return;
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+  // ── keys (ignored while typing, including in the code editor) ────────
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void paneRef.current?.requestFullscreen();
+  };
+  useHotkeys({
+    e: () => updatePrefs({ editorOpen: !prefs.editorOpen }),
+    arrowright: () => step(1),
+    n: () => step(1),
+    arrowleft: () => step(-1),
+    p: () => step(-1),
+    f: toggleFullscreen,
+    c: () => viz.current?.renderer.clear(),
+    h: () => setOverlay(o => !o),
+    space: e => { e.preventDefault(); togglePlay(); },
   });
 
-  // ── split drag ────────────────────────────────────────────────────────
-  const dragSplit = (e: React.PointerEvent) => {
-    e.preventDefault();
-    const move = (ev: PointerEvent) => updatePrefs({ split: Math.min(0.85, Math.max(0.15, ev.clientX / window.innerWidth)) });
-    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
+  // ── browser tree ──────────────────────────────────────────────────────
+  const ready = status === 'ready';
+  const treeNodes: TreeNode[] = useMemo(() => {
+    if (!ready) return [];
+    const label = (text: string, path: string) => (
+      <>{text}{drafts[path] !== undefined && <span className="dirty" title="unsaved">●</span>}</>
+    );
+    return [
+      ...library.packs().map(pack => ({
+        id: `pack:${pack}`,
+        label: pack,
+        children: library.presets(pack).map(name => ({ id: presetPath(pack, name), label: label(name, presetPath(pack, name)) })),
+      })),
+      { id: 'lib', label: 'shader lib', children: library.libNames().map(n => ({ id: libPath(n), label: label(n, libPath(n)) })) },
+    ];
+    // bump() re-renders after library writes; library itself is a stable ref
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, drafts, library.files, library.packs().join(), current]);
+
+  const onTreeSelect = (id: string) => {
+    if (id.startsWith('pack:')) updatePrefs({ pack: id.slice(5) });
+    else if (id.startsWith('packs/')) {
+      const [, pack, file] = id.split('/');
+      select(pack, file.replace(/\.drop$/, ''));
+    } else if (id.startsWith('lib/')) setTab(`lib:${id.slice(4, -5)}`);
   };
 
   // ── render ────────────────────────────────────────────────────────────
-  const packs = status === 'ready' ? library.packs() : [];
-  const presetList = status === 'ready' ? library.presets(browsePack) : [];
-  const libNames = status === 'ready' ? library.libNames() : [];
   const allDiags = Object.values(diags).flat();
   const tabFile = tab === 'ref' ? 'ref' : tab.startsWith('lib:') ? `lib/${tab.slice(4)}` : tab;
   const editorText = tab === 'ref' ? REFERENCE
     : tab.startsWith('lib:') ? textOf(libPath(tab.slice(4)))
     : preset?.[tab as Section] ?? '';
-  const curDirty = tab.startsWith('lib:') ? drafts[libPath(tab.slice(4))] !== undefined : !!curPath && drafts[curPath] !== undefined;
+  const tabItems = [
+    ...SECTIONS.map(s => ({
+      value: s,
+      label: <>{s}{diags[s]?.some(d => d.severity === 'error') && <span className="tab-err">!</span>}</>,
+    })),
+    ...(tab.startsWith('lib:') ? [{ value: tab, label: <>{`lib/${tab.slice(4)}`}{diags[tabFile]?.length ? <span className="tab-err">!</span> : null}</> }] : []),
+    { value: 'ref', label: 'ref' },
+  ];
+  const deleteTarget = activePath;
+  const nameInitial = naming === 'rename' ? current?.name : naming === 'duplicate' ? `${current?.name}-copy` : '';
 
   return (
     <div className="app" onDragOver={e => e.preventDefault()} onDrop={e => {
       e.preventDefault();
       for (const f of Array.from(e.dataTransfer.files)) void importFile(f);
     }}>
-      <div className="viz-pane" ref={paneRef} style={{ width: prefs.editorOpen ? `${prefs.split * 100}%` : '100%' }}>
-        <canvas ref={canvasRef} />
-        {status !== 'ready' && <div className="status">{status === 'loading' ? 'starting WebGPU…' : `Error: ${status}`}</div>}
-        {overlay && (
-          <div className="overlay">
-            <div className="bar">
-              <button onClick={() => step(-1)} title="Previous (←)">◀</button>
-              <span className="preset-name">{current ? `${current.pack} / ${current.name}` : '—'}</span>
-              <button onClick={() => step(1)} title="Next (→)">▶</button>
-              <label className="chk" title="Advance automatically"><input type="checkbox" checked={autoCycle} onChange={e => setAutoCycle(e.target.checked)} />cycle</label>
-              <input className="num" type="number" min={3} value={prefs.duration} onChange={e => updatePrefs({ duration: Math.max(3, Number(e.target.value) || 30) })} title="Seconds per preset" />s
-              <label className="chk"><input type="checkbox" checked={shuffle} onChange={e => setShuffle(e.target.checked)} />shuffle</label>
-              <span className="spacer" />
-              <span className="fps" ref={fpsRef} />
-              <button onClick={() => updatePrefs({ editorOpen: !prefs.editorOpen })} title="Toggle editor (E)">{prefs.editorOpen ? 'hide editor' : 'editor'}</button>
+      <Splitter
+        value={prefs.split * 100}
+        onChange={pct => updatePrefs({ split: pct / 100 })}
+        min={15}
+        max={85}
+        collapsed={prefs.editorOpen ? false : 'second'}
+        handleLabel="Resize editor"
+      >
+        <div className="viz" ref={paneRef}>
+          <canvas ref={canvasRef} />
+          {!ready && <div className="viz-status">{status === 'loading' ? 'starting WebGPU…' : `Error: ${status}`}</div>}
+          {overlay && (
+            <div className="overlay">
+              <Toolbar className="overlay-bar" aria-label="Preset">
+                <Button size="small" variant="neutral" onClick={() => step(-1)} title="Previous (←)">◀</Button>
+                <span className="grow mono">{current ? `${current.pack} / ${current.name}` : '—'}</span>
+                <Button size="small" variant="neutral" onClick={() => step(1)} title="Next (→)">▶</Button>
+                <ToolbarSeparator />
+                <Checkbox size="small" label="cycle" checked={autoCycle} onChange={e => setAutoCycle(e.target.checked)} />
+                <NumberInput size="small" className="duration" aria-label="Seconds per preset" min={3} value={prefs.duration}
+                  onChange={v => updatePrefs({ duration: Math.max(3, v || 30) })} />
+                <Checkbox size="small" label="shuffle" checked={shuffle} onChange={e => setShuffle(e.target.checked)} />
+                <ToolbarSeparator />
+                <span className="mono muted" ref={fpsRef} />
+                <Button size="small" variant="neutral" onClick={() => updatePrefs({ editorOpen: !prefs.editorOpen })} title="Toggle editor (E)">
+                  {prefs.editorOpen ? 'hide editor' : 'editor'}
+                </Button>
+              </Toolbar>
+              <Toolbar className="overlay-bar" aria-label="Audio">
+                <Button size="small" onClick={() => fileInput.current?.click()}>file</Button>
+                <Button size="small" onClick={useMic}>mic</Button>
+                <Button size="small" onClick={useTab} title="Share a tab with 'Share tab audio' ticked">tab</Button>
+                {viz.current?.audio.kind === 'file' && (
+                  <Button size="small" variant="neutral" onClick={togglePlay} title="Play/pause (Space)">{playing ? '❚❚' : '▶'}</Button>
+                )}
+                <span className="grow muted">{audioLabel || 'no audio — drop a file, or use mic / tab'}</span>
+                <div className="meters" aria-hidden="true">
+                  {['bass', 'mid', 'treb'].map((n, i) => (
+                    <div key={n} className="meter" title={n}><div ref={el => { meterRefs.current[i] = el; }} /></div>
+                  ))}
+                </div>
+              </Toolbar>
+              {viz.current?.audio.kind === 'file' && <div className="seek" onClick={seek}><div ref={seekRef} /></div>}
             </div>
-            <div className="bar audio">
-              <button onClick={() => fileInput.current?.click()}>file</button>
-              <button onClick={useMic}>mic</button>
-              <button onClick={useTab} title="Share a tab with 'Share tab audio' ticked">tab</button>
-              {viz.current?.audio.kind === 'file' && <button onClick={togglePlay}>{playing ? '❚❚' : '▶'}</button>}
-              <span className="audio-label">{audioLabel || 'no audio — drop a file, or use mic / tab'}</span>
-              <div className="meters">
-                {['bass', 'mid', 'treb'].map((n, i) => (
-                  <div key={n} className="meter" title={n}><div ref={el => { meterRefs.current[i] = el; }} /></div>
-                ))}
-              </div>
-            </div>
-            {viz.current?.audio.kind === 'file' && <div className="seek" onClick={seek}><div ref={seekRef} /></div>}
-          </div>
-        )}
-        <input ref={fileInput} type="file" accept="audio/*,video/*" hidden onChange={e => { const f = e.target.files?.[0]; if (f) void importFile(f); e.target.value = ''; }} />
-      </div>
-
-      {prefs.editorOpen && <div className="divider" onPointerDown={dragSplit} />}
-
-      {prefs.editorOpen && (
-        <div className="editor-pane">
-          {prefs.sidebar && (
-            <aside className="sidebar">
-              <div className="side-head">
-                <select value={browsePack} onChange={e => updatePrefs({ pack: e.target.value })}>
-                  {packs.map(p => <option key={p}>{p}</option>)}
-                </select>
-                <button title="New pack" onClick={() => setPending({ kind: 'new-pack' })}>+</button>
-              </div>
-              <div className="side-actions">
-                <button onClick={() => setPending({ kind: 'new-preset' })}>new</button>
-                <button onClick={() => setPending({ kind: 'duplicate' })} disabled={!current}>dup</button>
-                <button onClick={() => setPending({ kind: 'rename' })} disabled={!current}>rename</button>
-                <button onClick={exportPack} title="Download this pack (with its lib includes) as JSON">export</button>
-                <button onClick={() => packInput.current?.click()} title="Import a pack .json or a .drop preset">import</button>
-              </div>
-              {pending && pending.kind !== 'new-lib' && (
-                <NameInput
-                  placeholder={pending.kind === 'new-pack' ? 'pack name' : pending.kind === 'rename' ? current?.name ?? '' : 'preset name'}
-                  initial={pending.kind === 'rename' ? current?.name : pending.kind === 'duplicate' ? `${current?.name}-copy` : ''}
-                  onSubmit={submitName} onCancel={() => setPending(null)}
-                />
-              )}
-              <ul className="list">
-                {presetList.map(name => {
-                  const path = presetPath(browsePack, name);
-                  const active = current?.pack === browsePack && current.name === name;
-                  return (
-                    <li key={name} className={active ? 'active' : ''} onClick={() => select(browsePack, name)}>
-                      <span>{name}{drafts[path] !== undefined && <i className="dot" title="unsaved">●</i>}</span>
-                      <button className={`del ${confirmDelete === path ? 'armed' : ''}`} onClick={e => { e.stopPropagation(); void deletePath(path); }}
-                        title="Delete (click twice)">{confirmDelete === path ? 'sure?' : '×'}</button>
-                    </li>
-                  );
-                })}
-              </ul>
-              <div className="side-head lib-head">
-                <span>shader lib</span>
-                <button title="New lib file" onClick={() => setPending({ kind: 'new-lib' })}>+</button>
-              </div>
-              {pending?.kind === 'new-lib' && <NameInput placeholder="lib name" initial="" onSubmit={submitName} onCancel={() => setPending(null)} />}
-              <ul className="list">
-                {libNames.map(n => {
-                  const path = libPath(n);
-                  return (
-                    <li key={n} className={tab === `lib:${n}` ? 'active' : ''} onClick={() => setTab(`lib:${n}`)}>
-                      <span>{n}{drafts[path] !== undefined && <i className="dot">●</i>}</span>
-                      <button className={`del ${confirmDelete === path ? 'armed' : ''}`} onClick={e => { e.stopPropagation(); void deletePath(path); }}>
-                        {confirmDelete === path ? 'sure?' : '×'}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-              <div className="side-foot">{library.persistsToDisk ? 'saving to disk (dev)' : 'saving to browser storage'}</div>
-              <input ref={packInput} type="file" accept=".json,.drop" hidden onChange={e => { const f = e.target.files?.[0]; if (f) void importFile(f); e.target.value = ''; }} />
-            </aside>
           )}
-
-          <div className="editor-main">
-            <div className="tabs">
-              <button className="side-toggle" onClick={() => updatePrefs({ sidebar: !prefs.sidebar })} title="Toggle browser">☰</button>
-              {SECTIONS.map(s => (
-                <button key={s} className={tab === s ? 'active' : ''} onClick={() => setTab(s)}>
-                  {s}{diags[s]?.some(d => d.severity === 'error') && <i className="err">!</i>}
-                </button>
-              ))}
-              {tab.startsWith('lib:') && <button className="active">lib/{tab.slice(4)}</button>}
-              <span className="spacer" />
-              <button className={tab === 'ref' ? 'active' : ''} onClick={() => setTab('ref')}>ref</button>
-              <button onClick={revert} disabled={!curDirty} title="Discard unsaved changes">revert</button>
-              <button onClick={() => void save()} disabled={!curDirty} className={curDirty ? 'primary' : ''} title="Ctrl+S">save</button>
-            </div>
-            {tab === 'ref'
-              ? <pre className="reference">{REFERENCE}</pre>
-              : (
-                <CodeEditor
-                  docKey={`${curPath}:${tab}`}
-                  value={editorText}
-                  language={tab === 'init' || tab === 'frame' ? 'js' : 'wgsl'}
-                  diagnostics={diags[tabFile] ?? []}
-                  libNames={() => library.libNames()}
-                  onChange={onEdit}
-                  onSave={() => void save()}
-                />
-              )}
-            <div className={`problems ${allDiags.length ? 'has' : ''}`}>
-              {allDiags.length === 0
-                ? <span className="ok">✓ compiled</span>
-                : allDiags.map((d, i) => (
-                  <div key={i} className={d.severity} onClick={() => {
-                    if ((SECTIONS as readonly string[]).includes(d.file)) setTab(d.file as Section);
-                    else if (d.file.startsWith('lib/')) setTab(`lib:${d.file.slice(4)}`);
-                  }}>
-                    <b>{d.file}:{d.line}</b> {d.message}
-                  </div>
-                ))}
-            </div>
-          </div>
+          <input ref={fileInput} type="file" accept="audio/*,video/*" hidden
+            onChange={e => { const f = e.target.files?.[0]; if (f) void importFile(f); e.target.value = ''; }} />
         </div>
-      )}
-      {toast && <div className="toast">{toast}</div>}
+
+        <div className="editor">
+          <Splitter defaultValue={24} min={12} max={50} collapsed={prefs.sidebar ? false : 'first'} handleLabel="Resize browser">
+            <aside className="browser">
+              <div className="browser-actions">
+                <Button size="small" variant="neutral" onClick={() => setNaming('new-preset')} title={`New preset in ${browsePack}`}>+ preset</Button>
+                <Button size="small" variant="neutral" onClick={() => setNaming('new-pack')}>+ pack</Button>
+                <Button size="small" variant="neutral" onClick={() => setNaming('new-lib')}>+ lib</Button>
+                <Button size="small" variant="neutral" onClick={() => setNaming('duplicate')} disabled={!current}>dup</Button>
+                <Button size="small" variant="neutral" onClick={() => setNaming('rename')} disabled={!current}>rename</Button>
+                <Button size="small" variant="neutral" onClick={() => setDeleting(deleteTarget)} disabled={!deleteTarget}>delete</Button>
+                <Button size="small" variant="neutral" onClick={exportPack} title="Download this pack (with its lib includes) as JSON">export</Button>
+                <Button size="small" variant="neutral" onClick={() => packInput.current?.click()} title="Import a pack .json or a .drop preset">import</Button>
+              </div>
+              <TreeView
+                className="browser-tree"
+                label="Presets and shader lib"
+                nodes={treeNodes}
+                expanded={expanded}
+                onExpandedChange={setExpanded}
+                selected={activePath}
+                onSelect={onTreeSelect}
+              />
+              <div className="browser-foot">
+                {library.persistsToDisk ? 'saving to disk (dev)' : 'saving to browser storage'} · new presets go in <b>{browsePack}</b>
+              </div>
+              <input ref={packInput} type="file" accept=".json,.drop" hidden
+                onChange={e => { const f = e.target.files?.[0]; if (f) void importFile(f); e.target.value = ''; }} />
+            </aside>
+
+            <div className="editor-main">
+              <Tabs
+                className="editor-tabs"
+                size="small"
+                stretch
+                tabs={tabItems}
+                value={tab}
+                onChange={v => setTab(v as Tab)}
+                actions={
+                  <>
+                    <Button size="small" variant="text" onClick={() => updatePrefs({ sidebar: !prefs.sidebar })} title="Toggle browser">☰</Button>
+                    <Button size="small" variant="neutral" onClick={revert} disabled={!activeDirty} title="Discard unsaved changes">revert</Button>
+                    <Button size="small" variant={activeDirty ? 'primary' : 'default'} onClick={() => void save()} disabled={!activeDirty} title="Ctrl+S">save</Button>
+                  </>
+                }
+              >
+                {() => tab === 'ref'
+                  ? <div className="reference"><Code block>{REFERENCE}</Code></div>
+                  : (
+                    <CodeEditor
+                      docKey={`${curPath}:${tab}`}
+                      value={editorText}
+                      language={tab === 'init' || tab === 'frame' ? 'js' : 'wgsl'}
+                      diagnostics={diags[tabFile] ?? []}
+                      libNames={() => library.libNames()}
+                      onChange={onEdit}
+                      onSave={() => void save()}
+                    />
+                  )}
+              </Tabs>
+              <div className="problems" role="status">
+                {allDiags.length === 0
+                  ? <span className="ok">✓ compiled</span>
+                  : allDiags.map((d, i) => (
+                    <button key={i} type="button" className={d.severity} onClick={() => {
+                      if ((SECTIONS as readonly string[]).includes(d.file)) setTab(d.file as Section);
+                      else if (d.file.startsWith('lib/')) setTab(`lib:${d.file.slice(4)}`);
+                    }}>
+                      <b>{d.file}:{d.line}</b> {d.message}
+                    </button>
+                  ))}
+              </div>
+            </div>
+          </Splitter>
+        </div>
+      </Splitter>
+
+      <NameDialog
+        key={naming ?? 'closed'}
+        open={naming !== null}
+        title={naming ? NAME_TITLES[naming] : ''}
+        description={naming === 'new-preset' || naming === 'duplicate' ? `in pack “${browsePack}”` : undefined}
+        initial={nameInitial ?? ''}
+        onSubmit={submitName}
+        onClose={() => setNaming(null)}
+      />
+      <AlertDialog
+        open={deleting !== null}
+        label={`Delete ${deleting ?? ''}?`}
+        description={library.persistsToDisk ? 'This deletes the file on disk. Git still has it if it was committed.' : 'This removes it from browser storage.'}
+        confirmLabel="Delete"
+        onConfirm={() => void confirmDelete()}
+        onCancel={() => setDeleting(null)}
+      />
     </div>
   );
 }
 
-function NameInput({ placeholder, initial, onSubmit, onCancel }: {
-  placeholder: string; initial?: string; onSubmit: (v: string) => void; onCancel: () => void;
+function NameDialog({ open, title, description, initial, onSubmit, onClose }: {
+  open: boolean; title: string; description?: string; initial: string;
+  onSubmit: (v: string) => void; onClose: () => void;
 }) {
-  const [v, setV] = useState(initial ?? '');
+  const [v, setV] = useState(initial);
+  const submit = (e?: FormEvent) => { e?.preventDefault(); if (v.trim()) onSubmit(v); };
   return (
-    <form className="name-input" onSubmit={e => { e.preventDefault(); if (v.trim()) onSubmit(v); }}>
-      <input autoFocus value={v} placeholder={placeholder} onChange={e => setV(e.target.value)}
-        onKeyDown={e => { if (e.key === 'Escape') onCancel(); }} onBlur={onCancel} />
-    </form>
+    <Dialog
+      open={open}
+      onClose={onClose}
+      label={title}
+      description={description}
+      size="small"
+      footer={
+        <>
+          <Button variant="neutral" onClick={onClose}>Cancel</Button>
+          <Button variant="primary" onClick={() => submit()} disabled={!v.trim()}>OK</Button>
+        </>
+      }
+    >
+      <form onSubmit={submit}>
+        <Input autoFocus aria-label="Name" value={v} onChange={e => setV(e.target.value)} placeholder="name" />
+      </form>
+    </Dialog>
   );
 }

@@ -10,7 +10,18 @@ npm run typecheck
 npm run build      # static dist/; edits there go to localStorage, move them with pack export/import
 ```
 
-Depends on `file:../ygg-engine` (only `initWebGPU` and `createLoop`).
+Depends on `file:../ygg-engine` (only `initWebGPU` and `createLoop`) and `file:../ygg-ui` (linked
+directory, so run `yarn build` in ygg-ui after changing it; `resolve.dedupe` keeps one React).
+
+## UI
+
+All chrome is ygg-ui: Splitter (editor pane, browser pane; `collapsed` keeps the canvas
+mounted), Tabs (`size="small" stretch actions`), TreeView (packs → presets, shader lib),
+Toolbar, Dialog/AlertDialog, ToastProvider, useHotkeys.
+- `src/ui/theme.css` is the **only** place colours/fonts are chosen: it overrides `--ygg-*`.
+- `src/ui/app.css` is layout only and reads tokens.
+- `src/ui/editorTheme.ts` themes CodeMirror from the same tokens (syntax = tint foregrounds).
+- Missing library pieces get added to ygg-ui, not hand-rolled here.
 
 ## Pipeline (per frame)
 
