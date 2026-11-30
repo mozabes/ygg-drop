@@ -5,7 +5,7 @@ is a small text file: a few lines of JS that turn audio into motion each frame, 
 shaders for the feedback warp and the final composite. Edit a preset and the visual updates
 as you type.
 
-Lives at `~/Yggdrasil/Projects/ygg-drop`, local git only (no remote). Chrome/Edge only
+Lives at `~/Yggdrasil/Projects/ygg-drop`, private repo [mozabes/ygg-drop](https://github.com/mozabes/ygg-drop). Chrome/Edge only
 (WebGPU).
 
 ## Running
