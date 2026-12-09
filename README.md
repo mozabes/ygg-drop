@@ -99,3 +99,16 @@ error shows in the editor.
 - Code-splitting the ~600 kB bundle (CodeMirror) before hosting it.
 
 `CLAUDE.md` covers the render pipeline, the content format and the conventions for changing them.
+
+## Credits
+
+- **MilkDrop 2** by Ryan Geiss (Nullsoft), released as open source under the BSD license. ygg-drop's
+  preset model follows it: the per-frame variables, the warp / blur / composite feedback loop and
+  the names shaders use. The built-in motion (`apply_motion` in `src/gpu/prelude.ts`) uses
+  MilkDrop's zoom-exponent curve and warp formula so presets move the way MilkDrop users expect.
+  The code is a fresh WGSL and JavaScript implementation.
+- **Inigo Quilez**: the cosine palette in `lib/color.wgsl`.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

@@ -43,7 +43,14 @@ comp pass   next + blurs ─(user comp())─> canvas   (display only, never fed 
 
 `src/gpu/renderer.ts` owns all of that. `src/gpu/prelude.ts` is everything a preset shader
 can see (bindings, `Pixel`, `Motion`, helpers); `src/ui/reference.ts` is the user-facing
-cheat sheet for the same — **update both together**.
+cheat sheet for the same, and `docs/Docs.tsx` the docs page — **update all three together**.
+
+## Docs
+
+`docs/` is a second Vite page (`/docs/`, an input in `vite.config.ts`): React + ygg-ui, coloured by
+`src/ui/theme.css`, with Unbounded as the display face (`docs/docs.css`). The hero runs the real
+visualizer through `src/embed.ts`, fed by a silent synthetic beat (tapped, never played). The
+packs list is read from `packs/` at build time.
 
 ## Content
 

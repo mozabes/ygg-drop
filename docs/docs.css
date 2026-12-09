@@ -1,0 +1,300 @@
+/* ygg-drop docs. Colours come from ../src/ui/theme.css (the app's tokens); the only thing chosen
+   here is the display face for the title and section headings, and the layout. The live
+   visualizer in the hero is the one loud thing on the page; everything after it stays quiet. */
+
+:root {
+  --doc-display: 'Unbounded Variable', var(--ygg-font-sans);
+  --doc-accent: var(--ygg-color-violet-300);
+  --doc-line: color-mix(in srgb, var(--ygg-color-violet-300) 22%, transparent);
+}
+
+body {
+  margin: 0;
+  background: var(--ygg-body-background-color);
+  color: var(--ygg-body-color);
+  font-family: var(--ygg-font-sans);
+}
+
+/* ── hero ─────────────────────────────────────────────────────────── */
+.hero {
+  position: relative;
+  min-height: 92vh;
+  display: grid;
+  align-items: end;
+  overflow: hidden;
+  isolation: isolate;
+  background: radial-gradient(ellipse at 70% 40%, #3b1f7a 0%, #120a2a 45%, var(--ygg-body-background-color) 75%);
+}
+
+.hero-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -2;
+}
+
+/* Darkens the bottom-left so the copy reads over any preset. */
+.hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(to top, var(--ygg-body-background-color) 0%, transparent 45%),
+    linear-gradient(to right, color-mix(in srgb, var(--ygg-body-background-color) 80%, transparent) 0%, transparent 60%);
+  pointer-events: none;
+}
+
+.hero-copy {
+  display: grid;
+  gap: 1.5rem;
+  justify-items: start;
+  padding: 0 clamp(1.25rem, 6vw, 5rem) clamp(4rem, 12vh, 8rem);
+}
+
+.hero-copy p {
+  margin: 0;
+}
+
+.hero-title {
+  margin: 0;
+  font-family: var(--doc-display);
+  font-weight: 700;
+  font-size: clamp(2.75rem, 10vw, 8.5rem);
+  white-space: nowrap;
+  line-height: 0.9;
+  letter-spacing: -0.04em;
+  color: var(--ygg-text-strong);
+}
+
+.hero-lede {
+  max-width: 40rem;
+  line-height: 1.25;
+}
+
+.hero-sub {
+  max-width: 36rem;
+  line-height: 1.6;
+  color: var(--ygg-body-color);
+}
+
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+
+.hero-now {
+  position: absolute;
+  right: clamp(1rem, 3vw, 2rem);
+  bottom: clamp(1rem, 3vw, 2rem);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.35rem 0.5rem 0.35rem 0.9rem;
+  border-radius: var(--ygg-border-radius-pill);
+  background: color-mix(in srgb, var(--ygg-body-background-color) 70%, transparent);
+  backdrop-filter: blur(8px);
+}
+
+.hero-now p {
+  margin: 0;
+}
+
+.hero[data-failed] .hero-now {
+  padding: 0.5rem 1rem;
+}
+
+/* ── layout ───────────────────────────────────────────────────────── */
+.doc-layout {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 46rem);
+  justify-content: center;
+  gap: 5rem;
+  padding: 6rem clamp(1.25rem, 5vw, 3rem) 10rem;
+}
+
+.doc-aside {
+  position: sticky;
+  top: 2rem;
+  align-self: start;
+}
+
+.doc-main {
+  display: grid;
+  gap: 7rem;
+}
+
+@media (max-width: 960px) {
+  .doc-layout {
+    grid-template-columns: minmax(0, 46rem);
+  }
+
+  .doc-aside {
+    display: none;
+  }
+}
+
+/* ── sections ─────────────────────────────────────────────────────── */
+.doc-section {
+  display: grid;
+  gap: 2rem;
+  scroll-margin-top: 2rem;
+}
+
+.doc-h2 {
+  margin: 0;
+  font-family: var(--doc-display);
+  font-weight: 600;
+  font-size: clamp(1.6rem, 3vw, 2.1rem);
+  letter-spacing: -0.02em;
+  color: var(--ygg-text-strong);
+}
+
+.doc-lede {
+  margin: 0;
+  line-height: 1.65;
+}
+
+.doc-defs {
+  display: grid;
+  margin: 0;
+  border-top: 1px solid var(--doc-line);
+}
+
+.doc-defs > div {
+  display: grid;
+  grid-template-columns: minmax(0, 16rem) minmax(0, 1fr);
+  gap: 0.5rem 2rem;
+  padding: 1.1rem 0;
+  border-bottom: 1px solid var(--doc-line);
+}
+
+.doc-defs dt,
+.doc-defs dd {
+  margin: 0;
+  line-height: 1.6;
+}
+
+.doc-defs dd code {
+  margin-inline-end: 0.15rem;
+}
+
+@media (max-width: 640px) {
+  .doc-defs > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ── pipeline figure ──────────────────────────────────────────────── */
+.pipeline {
+  position: relative;
+  margin: 0;
+  padding-bottom: 0.5rem;
+}
+
+.pipeline ol {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: none;
+}
+
+.pipeline li {
+  position: relative;
+  display: grid;
+  gap: 0.35rem;
+  align-content: start;
+  min-height: 8.5rem;
+  padding: 1rem;
+  border: 1px solid var(--doc-line);
+  border-radius: var(--ygg-border-radius-large);
+  background: color-mix(in srgb, var(--ygg-color-violet-500) 6%, transparent);
+}
+
+/* The two passes you write glow; the built-in ones stay plain. */
+.pipeline li:nth-child(2),
+.pipeline li:nth-child(5) {
+  border-color: color-mix(in srgb, var(--doc-accent) 60%, transparent);
+  box-shadow: 0 0 2rem color-mix(in srgb, var(--ygg-color-violet-500) 25%, transparent);
+}
+
+.pipeline li + li::before {
+  content: '';
+  position: absolute;
+  left: -1rem;
+  top: 50%;
+  width: 1rem;
+  height: 1px;
+  background: var(--doc-accent);
+}
+
+.pipeline strong {
+  color: var(--ygg-text-strong);
+  font-weight: 600;
+}
+
+.pipeline-kind {
+  font-family: var(--ygg-font-mono);
+  font-size: var(--ygg-font-size-x-small);
+  color: var(--doc-accent);
+}
+
+.pipeline-what {
+  font-size: var(--ygg-font-size-small);
+  line-height: 1.45;
+  color: var(--ygg-text-muted);
+}
+
+/* The feedback loop: out of Wave, back under the boxes, into Warp. */
+.pipeline-loop {
+  height: 2.25rem;
+  margin: 0 calc(40% + 0.1rem) 0 calc(20% + 0.2rem + 10% - 0.5rem);
+  border: 1.5px solid var(--doc-accent);
+  border-top: 0;
+  border-radius: 0 0 1rem 1rem;
+  position: relative;
+}
+
+.pipeline-loop::after {
+  content: '';
+  position: absolute;
+  left: -0.42rem;
+  top: -0.1rem;
+  border: 0.4rem solid transparent;
+  border-bottom-color: var(--doc-accent);
+  border-top-width: 0;
+}
+
+.pipeline figcaption {
+  margin-top: 1.5rem;
+  line-height: 1.6;
+  color: var(--ygg-text-muted);
+}
+
+@media (max-width: 760px) {
+  .pipeline ol {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pipeline li {
+    min-height: 0;
+  }
+
+  .pipeline li + li::before {
+    left: 50%;
+    top: -1rem;
+    width: 1px;
+    height: 1rem;
+  }
+
+  .pipeline-loop {
+    display: none;
+  }
+}

@@ -83,6 +83,9 @@ fn base_motion() -> Motion {
 }
 
 // The classic zoom / stretch / warp / rotate / translate, evaluated per pixel.
+// The zoom-exponent curve and the warp (its four frequencies, phases and 0.0035 strength) follow
+// MilkDrop 2 by Ryan Geiss (Nullsoft), released under the BSD license, so presets move the way
+// MilkDrop users expect. See Credits in the README.
 fn apply_motion(m: Motion, p: Pixel) -> vec2f {
   let a = vec2f(u.aspect.x, 1.0);
   let c = vec2f(m.cx, 1.0 - m.cy);

@@ -80,5 +80,9 @@ export default defineConfig({
   },
   // ygg-ui is linked from ../ygg-ui, which has its own React for Storybook; force one copy.
   resolve: { dedupe: ['react', 'react-dom'] },
-  build: { target: 'es2022' },
+  build: {
+    target: 'es2022',
+    // The app, plus the docs page at /docs/.
+    rollupOptions: { input: { main: path.join(ROOT, 'index.html'), docs: path.join(ROOT, 'docs/index.html') } },
+  },
 });
