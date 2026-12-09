@@ -13,7 +13,7 @@ const SLOW_ROAM = [0.013, 0.021, 0.034, 0.055];
 
 export class Visualizer {
   readonly renderer: DropRenderer;
-  readonly audio = new AudioEngine();
+  readonly audio: AudioEngine;
   readonly vm = new FrameVM();
   private uniforms = new UniformBlock();
 
@@ -36,7 +36,8 @@ export class Visualizer {
   private randPreset: Vec4 = [0, 0, 0, 0];
   private lastRuntimeError: Diagnostic | null = null;
 
-  constructor(gpu: GPU) {
+  constructor(gpu: GPU, opts: { audioContext?: AudioContext } = {}) {
+    this.audio = new AudioEngine(opts.audioContext);
     this.renderer = new DropRenderer(gpu);
     gpu.device.addEventListener('uncapturederror', e => console.error('[ygg-drop] GPU:', (e as GPUUncapturedErrorEvent).error.message));
   }

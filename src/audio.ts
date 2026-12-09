@@ -1,6 +1,6 @@
 import { AUDIO_SAMPLES } from './gpu/prelude.js';
 
-export type AudioSourceKind = 'none' | 'file' | 'mic' | 'tab';
+export type AudioSourceKind = 'none' | 'file' | 'mic' | 'tab' | 'node';
 
 export interface AudioLevels {
   bass: number; mid: number; treb: number; vol: number;
@@ -17,7 +17,7 @@ const BANDS: [number, number][] = [[20, 250], [250, 4000], [4000, 16000]];
  *  - a 512-sample waveform and a 512-bin log-frequency spectrum for shaders
  */
 export class AudioEngine {
-  readonly ctx = new AudioContext();
+  readonly ctx: AudioContext;
   readonly analyser: AnalyserNode;
   readonly element = new Audio();
   kind: AudioSourceKind = 'none';
@@ -37,7 +37,9 @@ export class AudioEngine {
   private frames = 0;
   private logBins: { lo: number; hi: number }[] = [];
 
-  constructor() {
+  /** Pass a context to listen to audio that lives in another app's graph (see `useNode`). */
+  constructor(ctx: AudioContext = new AudioContext()) {
+    this.ctx = ctx;
     this.analyser = this.ctx.createAnalyser();
     this.analyser.fftSize = 2048;
     this.analyser.smoothingTimeConstant = 0;
@@ -56,7 +58,9 @@ export class AudioEngine {
   }
 
   private disconnect() {
-    this.source?.disconnect();
+    // A borrowed node keeps its other outputs (the host's speakers); only our tap comes off.
+    if (this.kind === 'node') this.source?.disconnect(this.analyser);
+    else this.source?.disconnect();
     if (this.source === this.elementSource) this.element.pause();
     this.stream?.getTracks().forEach(t => t.stop());
     this.source = null;
@@ -103,6 +107,19 @@ export class AudioEngine {
     this.kind = kind;
     this.label = label;
     stream.getAudioTracks()[0]?.addEventListener('ended', () => this.disconnect());
+    void this.ctx.resume();
+  }
+
+  /**
+   * Listen to a node in the same AudioContext without routing it anywhere else: the host owns
+   * playback (e.g. its own <audio> element), the visualizer only reads it.
+   */
+  useNode(node: AudioNode, label = 'External audio') {
+    this.disconnect();
+    node.connect(this.analyser);
+    this.source = node;
+    this.kind = 'node';
+    this.label = label;
     void this.ctx.resume();
   }
 

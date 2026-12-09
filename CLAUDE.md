@@ -13,6 +13,13 @@ npm run build      # static dist/; edits there go to localStorage, move them wit
 Depends on `file:../ygg-engine` (only `initWebGPU` and `createLoop`) and `file:../ygg-ui` (linked
 directory, so run `yarn build` in ygg-ui after changing it; `resolve.dedupe` keeps one React).
 
+## Embedding
+
+`src/embed.ts` (`exports["./embed"]`) is the visualizer without the editor: `mountDrop(canvas,
+{ audioContext, source })` renders the bundled packs and taps an AudioNode the host owns
+(`AudioEngine.useNode`, which never routes it to the speakers). YggMe imports it from source for its
+music player, so keep it free of React and ygg-ui, and keep its API stable.
+
 ## UI
 
 All chrome is ygg-ui: Splitter (editor pane, browser pane; `collapsed` keeps the canvas
