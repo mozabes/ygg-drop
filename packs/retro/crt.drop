@@ -1,0 +1,36 @@
+// CRT: a green phosphor oscilloscope. Low decay gives the afterglow; comp
+// bends the picture onto a curved tube and adds scanlines, a shadow mask,
+// a vignette and a little flicker.
+
+@init
+decay = 0.86;
+wave_mode = 1;
+wave_thick = 2;
+wave_scale = 1.6;
+wave_r = 0.35;
+wave_g = 1;
+wave_b = 0.45;
+
+@frame
+zoom = 1 + 0.01*(vol_att - 1);
+wave_y = 0.5 + 0.02*sin(time*0.4);
+
+@warp
+fn warp(p: Pixel) -> vec3f {
+  return tex_main_clamp(p.uv) * vec3f(0.92, 1.0, 0.95);
+}
+
+@comp
+fn comp(p: Pixel) -> vec3f {
+  var q = p.uv_orig * 2.0 - 1.0;
+  q = q * (1.0 + 0.07 * dot(q, q));
+  let uv = q * 0.5 + 0.5;
+  let inside = step(abs(q.x), 1.0) * step(abs(q.y), 1.0);
+  let c = tex_main_clamp(uv) + blur1(uv) * 0.7 + blur2(uv) * 0.4;
+  let scan = 0.72 + 0.28 * sin(uv.y * 540.0 * PI);
+  let col = fract(p.uv_orig.x * u.texsize.x / 3.0);
+  let mask = mix(vec3f(1.0, 0.8, 0.8), vec3f(0.8, 1.0, 0.8), step(0.33, col)) * select(1.0, 0.85, col > 0.66);
+  let vig = smoothstep(1.5, 0.6, length(q));
+  let flicker = 0.97 + 0.03 * u.rand_frame.x;
+  return (c * scan * mask * vig * flicker + vec3f(0.0, 0.012, 0.004)) * inside;
+}

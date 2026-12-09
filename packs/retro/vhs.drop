@@ -1,0 +1,39 @@
+// VHS: a tunnel scope recorded to tape. Comp adds chroma bleed, a rolling
+// tracking band, line jitter that kicks on bass, grain and a warm cast.
+
+@init
+decay = 0.95;
+wave_mode = 2;
+wave_thick = 3;
+wave_scale = 1.1;
+
+@frame
+zoom = 1.03 + 0.04*(bass_att - 1);
+rot = 0.015*sin(time*0.3);
+wave_r = 0.5 + 0.5*sin(time*0.9);
+wave_g = 0.5 + 0.5*sin(time*1.1 + 2);
+wave_b = 0.5 + 0.5*sin(time*1.3 + 4);
+q1 = time;
+q2 = max(0, bass - 1.2);
+
+@warp
+fn warp(p: Pixel) -> vec3f {
+  return tex_main(p.uv);
+}
+
+@comp
+#include "color"
+
+fn comp(p: Pixel) -> vec3f {
+  var uv = p.uv_orig;
+  let band = smoothstep(0.03, 0.0, abs(uv.y - fract(u.q1 * 0.07)));
+  let jitter = (noise_lq(vec2f(uv.y * 0.6, u.q1 * 0.37)).x - 0.5) * (0.004 + 0.03 * u.q2 + 0.02 * band);
+  uv.x += jitter;
+  let y = luma(tex_main_clamp(uv)) * 1.3;
+  let smear = blur1(uv + vec2f(0.006, 0.0)) * 1.4;
+  var c = vec3f(y) + (smear - luma(smear)) * 2.2;
+  c += (noise_lq(p.uv_orig * 3.0 + u.rand_frame.xy).x - 0.5) * 0.08;
+  c += band * 0.12;
+  c *= vec3f(1.05, 0.98, 0.88);
+  return tonemap(c + blur2(uv) * 0.25);
+}

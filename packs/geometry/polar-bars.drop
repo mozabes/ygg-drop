@@ -1,0 +1,35 @@
+// Polar bars: a mirrored spectrum analyser bent into a ring, drawn straight
+// into the feedback. Zoom and a slow turn smear old bars outward into a
+// spiral.
+
+@init
+decay = 0.88;
+wave_mode = 0;
+
+@frame
+zoom = 1.02 + 0.015*(bass_att - 1);
+rot = 0.006 + 0.004*sin(time*0.2);
+q1 = time;
+
+@warp
+#include "color"
+
+fn warp(p: Pixel) -> vec3f {
+  let prev = tex_main_clamp(p.uv);
+  let bars = 40.0;
+  let r = length(aspect_uv(p.uv_orig));
+  let x = abs(p.ang) / PI;
+  let cell = floor(x * bars) / bars;
+  let lvl = spectrum(0.02 + cell * 0.8);
+  let gap = step(0.18, fract(x * bars)) * step(fract(x * bars), 0.82);
+  let on = step(0.1, r) * step(r, 0.1 + lvl * 0.28) * gap;
+  let col = hsv2rgb(vec3f(cell * 0.6 + u.q1 * 0.03, 0.8, 1.0));
+  return prev * 0.97 + col * on * 0.3;
+}
+
+@comp
+#include "color"
+
+fn comp(p: Pixel) -> vec3f {
+  return tonemap(tex_main_clamp(p.uv) * 0.8 + blur1(p.uv) * 0.3 + blur2(p.uv) * 0.2);
+}

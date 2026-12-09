@@ -1,0 +1,40 @@
+// Tube: the demoscene texture tunnel. The feedback is a scrolling scope
+// pattern; comp wraps it round the inside of a tube by sampling it in
+// polar coordinates (1/r for depth, angle for around). Bass is the speed.
+
+@init
+decay = 0.97;
+wave_mode = 1;
+wave_thick = 3;
+wave_additive = 1;
+wave_scale = 1.4;
+
+@frame
+dy = 0.004;
+warp = 0.6;
+travel = travel + 0.01*(0.5 + bass_att);
+q1 = travel;
+q2 = time;
+wave_r = 0.5 + 0.5*sin(time*0.5);
+wave_g = 0.4 + 0.4*sin(time*0.7 + 1);
+wave_b = 1;
+
+@warp
+#include "color"
+
+fn warp(p: Pixel) -> vec3f {
+  return hue_shift(tex_main(p.uv), 0.003);
+}
+
+@comp
+#include "color"
+
+fn comp(p: Pixel) -> vec3f {
+  let q = aspect_uv(p.uv_orig);
+  let r = max(length(q), 1e-3);
+  let a = atan2(q.y, q.x) / TAU + 0.05 * sin(u.q2 * 0.3);
+  let uv = vec2f(a * 2.0, 0.25 / r + u.q1);
+  let c = tex_main(uv) + blur1(fract(uv)) * 0.4;
+  let fog = smoothstep(0.0, 0.35, r);
+  return tonemap(c * fog * 1.3) + vec3f(0.6, 0.8, 1.0) * exp(-r * 18.0) * 0.4;
+}

@@ -1,0 +1,55 @@
+// Hex grid: comp lays a honeycomb over the picture and lights each cell from
+// one spectrum bin, picked by hashing the cell. Under it, a zooming scope
+// keeps the feedback moving.
+
+@init
+decay = 0.94;
+wave_mode = 1;
+wave_thick = 2;
+wave_a = 0.6;
+
+@frame
+zoom = 1.02 + 0.02*(bass_att - 1);
+rot = 0.006;
+wave_r = 0.4;
+wave_g = 0.7;
+wave_b = 1;
+q1 = time;
+q2 = 8 + 2*sin(time*0.05);
+
+@warp
+#include "color"
+
+fn warp(p: Pixel) -> vec3f {
+  return hue_shift(tex_main(p.uv), 0.002);
+}
+
+@comp
+#include "color"
+
+// xy: position inside the cell, zw: the cell's id
+fn hex_cell(q: vec2f) -> vec4f {
+  let r = vec2f(1.0, 1.7320508);
+  let h = r * 0.5;
+  let a = (q - r * floor(q / r)) - h;
+  let b = ((q - h) - r * floor((q - h) / r)) - h;
+  let g = select(b, a, dot(a, a) < dot(b, b));
+  return vec4f(g, q - g);
+}
+
+fn hex_dist(g: vec2f) -> f32 {
+  let a = abs(g);
+  return max(dot(a, vec2f(0.5, 0.8660254)), a.x);
+}
+
+fn comp(p: Pixel) -> vec3f {
+  let h = hex_cell(aspect_uv(p.uv_orig) * u.q2);
+  let k = fract(sin(dot(h.zw, vec2f(12.9898, 78.233))) * 43758.5453);
+  let lvl = spectrum(0.03 + k * 0.8);
+  let d = hex_dist(h.xy);
+  let fill = smoothstep(0.47, 0.42, d) * lvl * lvl;
+  let rim = smoothstep(0.04, 0.0, abs(d - 0.47)) * 0.25;
+  let tint = hsv2rgb(vec3f(k * 0.25 + u.q1 * 0.02, 0.65, 1.0));
+  let bg = tex_main_clamp(p.uv) + blur1(p.uv) * 0.4;
+  return tonemap(bg * 0.7 + tint * (fill * 1.4 + rim));
+}

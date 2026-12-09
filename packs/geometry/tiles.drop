@@ -1,0 +1,40 @@
+// Tiles: ordinary ripple feedback underneath; comp cuts it into a grid of
+// mirrored tiles so the seams always match. The grid breathes between 2
+// and 4 tiles across.
+
+@init
+decay = 0.97;
+wave_mode = 2;
+wave_thick = 2.5;
+wave_additive = 1;
+
+@frame
+q1 = 3 + sin(time*0.09);
+q2 = time;
+q3 = bass_att;
+wave_r = 1;
+wave_g = 0.5 + 0.4*sin(time*0.7);
+wave_b = 0.4 + 0.4*sin(time*0.3);
+
+@warp
+fn motion(m: Motion, p: Pixel) -> Motion {
+  var o = m;
+  o.zoom = 1.0 + 0.015 * sin(p.rad * 22.0 - u.q2 * 3.0) * u.q3;
+  o.rot = 0.006;
+  return o;
+}
+
+fn warp(p: Pixel) -> vec3f {
+  return tex_main(p.uv) * vec3f(0.995, 0.99, 1.0);
+}
+
+@comp
+#include "space"
+#include "color"
+
+fn comp(p: Pixel) -> vec3f {
+  let g = (p.uv_orig - 0.5) * u.q1 + 0.5 * u.q1;
+  let uv = mirror_uv(g);
+  let c = tex_main_clamp(uv) + blur1(uv) * 0.4;
+  return tonemap(hue_shift(c, u.q2 * 0.01));
+}

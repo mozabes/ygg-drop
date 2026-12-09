@@ -1,0 +1,36 @@
+// Mandala: the kaleidoscope fold happens inside the feedback loop, so the
+// symmetry compounds frame after frame. Symmetry steps through 4, 6 and 8
+// wedges every 20 seconds.
+
+@init
+decay = 0.96;
+wave_mode = 2;
+wave_thick = 2;
+wave_additive = 1;
+wave_scale = 0.8;
+
+@frame
+zoom = 1.012 + 0.03*(bass_att - 1);
+rot = 0.008*sin(time*0.11);
+q1 = 4 + 2*floor(fract(time/60)*3);
+wave_x = 0.5 + 0.12*sin(time*0.5);
+wave_r = 0.5 + 0.5*sin(time*0.6);
+wave_g = 0.5 + 0.5*sin(time*0.6 + 2);
+wave_b = 0.5 + 0.5*sin(time*0.6 + 4);
+
+@warp
+#include "space"
+#include "color"
+
+fn warp(p: Pixel) -> vec3f {
+  let q = kaleido(aspect_uv(p.uv), u.q1);
+  let c = tex_main_clamp(mirror_uv(from_aspect(q)));
+  return hue_shift(c, 0.002);
+}
+
+@comp
+#include "color"
+
+fn comp(p: Pixel) -> vec3f {
+  return tonemap(tex_main_clamp(p.uv) * 1.1 + blur1(p.uv) * 0.4 + blur2(p.uv) * 0.3);
+}

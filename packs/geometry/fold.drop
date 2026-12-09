@@ -1,0 +1,45 @@
+// Fold: an iterated function system run by the feedback. Each frame is the
+// brightest of three half-size copies of the last one, so a seed circle
+// grows into a Sierpinski-style fractal. Bass twists the copies.
+
+@init
+decay = 0.97;
+wave_mode = 2;
+wave_scale = 0.25;
+wave_thick = 2;
+wave_additive = 1;
+zoom = 1;
+
+@frame
+q1 = time*0.05;
+q2 = 0.25*sin(time*0.13) + 0.3*(bass_att - 1);
+q3 = 0.36 + 0.04*sin(time*0.07);
+wave_r = 0.6 + 0.4*sin(time*0.5);
+wave_g = 0.6 + 0.4*sin(time*0.5 + 2);
+wave_b = 0.6 + 0.4*sin(time*0.5 + 4);
+
+@warp
+#include "space"
+
+fn copy_of(q: vec2f, i: f32) -> vec3f {
+  let a = u.q1 + i * TAU / 3.0;
+  let v = vec2f(cos(a), sin(a)) * u.q3;
+  let src = from_aspect(((q - v) * 2.0) * rot2(u.q2));
+  let inside = step(0.0, src.x) * step(src.x, 1.0) * step(0.0, src.y) * step(src.y, 1.0);
+  return tex_main_clamp(src) * inside;
+}
+
+fn warp(p: Pixel) -> vec3f {
+  let q = aspect_uv(p.uv_orig);
+  let a = copy_of(q, 0.0) * vec3f(1.0, 0.97, 0.94);
+  let b = copy_of(q, 1.0) * vec3f(0.94, 1.0, 0.97);
+  let c = copy_of(q, 2.0) * vec3f(0.97, 0.94, 1.0);
+  return max(a, max(b, c));
+}
+
+@comp
+#include "color"
+
+fn comp(p: Pixel) -> vec3f {
+  return tonemap(tex_main_clamp(p.uv) * 1.2 + blur1(p.uv) * 0.35 + blur3(p.uv) * 0.25);
+}

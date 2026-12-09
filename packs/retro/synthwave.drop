@@ -1,0 +1,63 @@
+// Synthwave: comp draws the sky, a striped sun and a scrolling perspective
+// grid. The feedback only holds a spectrum line on the horizon that drifts
+// up and fades, so the music leaves a mountain range behind it.
+
+@init
+decay = 0.955;
+wave_mode = 3;
+wave_y = 0.44;
+wave_scale = 0.5;
+wave_thick = 2;
+wave_r = 1;
+wave_g = 0.3;
+wave_b = 0.8;
+wave_a = 0.9;
+
+@frame
+dy = 0.0016;
+speed = speed + 0.008*(0.6 + 0.8*bass_att);
+q1 = speed;
+q2 = bass_att;
+q3 = time;
+
+@warp
+fn warp(p: Pixel) -> vec3f {
+  // keep the echoes above the horizon
+  return tex_main_clamp(p.uv) * step(p.uv_orig.y, 0.56) * vec3f(0.97, 0.94, 1.0);
+}
+
+@comp
+const HORIZON: f32 = 0.56;
+
+fn grid_line(v: f32, w: f32) -> f32 {
+  return 1.0 - smoothstep(0.0, w, abs(fract(v + 0.5) - 0.5));
+}
+
+fn comp(p: Pixel) -> vec3f {
+  let uv = p.uv_orig;
+  let a = u.aspect.x;
+  var col: vec3f;
+  if (uv.y < HORIZON) {
+    let t = uv.y / HORIZON;
+    col = mix(vec3f(0.05, 0.0, 0.15), vec3f(0.6, 0.1, 0.4), t * t);
+    let s = vec2f((uv.x - 0.5) * a, uv.y - (HORIZON - 0.16));
+    let r = 0.17 + 0.01 * u.q2;
+    let disc = smoothstep(r, r - 0.004, length(s));
+    let bands = step(0.0, s.y) * step(fract(s.y * 28.0 - u.q3 * 0.4), s.y * 7.0);
+    let sun = mix(vec3f(1.0, 0.85, 0.3), vec3f(1.0, 0.2, 0.5), clamp(s.y / r * 0.5 + 0.5, 0.0, 1.0));
+    col = mix(col, sun, disc * (1.0 - bands));
+    col += vec3f(1.0, 0.3, 0.5) * exp(-length(s) * 6.0) * 0.25;
+    col += (tex_main_clamp(uv) + blur1(uv) * 0.6) * 0.9;
+  } else {
+    let py = uv.y - HORIZON;
+    let depth = 0.08 / py;
+    let gx = (uv.x - 0.5) * a * depth * 6.0;
+    let gz = depth * 6.0 + u.q1;
+    let w = 0.03 * depth + 0.02;
+    let lines = max(grid_line(gx, w), grid_line(gz, w));
+    let fade = clamp(py * 5.0, 0.0, 1.0);
+    col = vec3f(0.03, 0.0, 0.07) + vec3f(1.0, 0.2, 0.8) * lines * (0.35 + fade);
+    col += vec3f(0.6, 0.1, 0.4) * exp(-py * 25.0) * 0.6;
+  }
+  return col;
+}

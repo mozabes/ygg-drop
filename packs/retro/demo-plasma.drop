@@ -1,0 +1,37 @@
+// Demo plasma: the old-school sine plasma, no feedback at all. The warp
+// pass stores a plasma value, comp turns it into a cycling, banded
+// palette. `t` persists between frames, so bass speeds it up instead of
+// making it jump.
+
+@init
+decay = 1;
+wave_mode = 0;
+
+@frame
+t = t + 0.012*(0.6 + bass_att);
+q1 = t;
+q2 = 6 + 2*sin(time*0.05);
+q3 = mid_att;
+
+@warp
+fn warp(p: Pixel) -> vec3f {
+  let q = aspect_uv(p.uv_orig) * u.q2;
+  let t = u.q1;
+  var v = sin(q.x + t);
+  v += sin((q.y + t) * 0.5);
+  v += sin((q.x + q.y + t) * 0.5);
+  let c = q + vec2f(sin(t * 0.33) * 2.0, cos(t * 0.5) * 2.0);
+  v += sin(sqrt(dot(c, c) + 1.0) + t);
+  return vec3f(v * 0.125 + 0.5);
+}
+
+@comp
+#include "color"
+
+fn comp(p: Pixel) -> vec3f {
+  let v = tex_main_clamp(p.uv).r;
+  let bands = floor(v * 12.0) / 12.0;
+  let s = mix(v, bands, 0.6);
+  return palette(s * 2.0 + u.q1 * 0.1, vec3f(0.5), vec3f(0.5), vec3f(1.0, 1.0, 0.5),
+                 vec3f(0.8 + 0.1 * u.q3, 0.9, 0.3));
+}

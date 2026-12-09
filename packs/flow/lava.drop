@@ -1,0 +1,37 @@
+// Lava: the feedback holds heat, not colour. Bass drops hot blobs where 3D
+// noise peaks, curl noise stirs them upward, and comp maps heat to a
+// black-body ramp.
+
+@init
+decay = 0.975;
+wave_mode = 0;
+
+@frame
+q1 = time*0.07;
+q2 = bass;
+q3 = 0.0012 + 0.0015*mid_att;
+
+@warp
+#include "noise"
+
+fn motion(m: Motion, p: Pixel) -> Motion {
+  var o = m;
+  let f = curl(aspect_uv(p.uv_orig) * 2.0 + u.q1);
+  o.dx = f.x * u.q3;
+  o.dy = f.y * u.q3 + 0.0008;
+  return o;
+}
+
+fn warp(p: Pixel) -> vec3f {
+  let h = mix(tex_main(p.uv).r, blur1(p.uv).r, 0.25);
+  let q = vec3f(aspect_uv(p.uv_orig) * 1.4, u.q1 * 2.0);
+  let n = noisevol_lq(q).x;
+  let inject = smoothstep(0.7, 0.85, n) * 0.05 * u.q2;
+  return vec3f(h + inject);
+}
+
+@comp
+fn comp(p: Pixel) -> vec3f {
+  let h = tex_main_clamp(p.uv).r + blur2(p.uv).r * 0.3;
+  return vec3f(smoothstep(0.02, 0.45, h), smoothstep(0.3, 0.9, h), smoothstep(0.75, 1.6, h));
+}

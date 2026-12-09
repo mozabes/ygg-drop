@@ -1,0 +1,38 @@
+// Starfield: single-pixel stars are sprinkled from random noise every frame
+// and the zoom flings them outward into streaks. Bass is the throttle,
+// treble makes more stars.
+
+@init
+decay = 0.93;
+wave_mode = 0;
+zoomexp = 1.4;
+
+@frame
+zoom = 1.03 + 0.05*max(0, bass_att - 0.8);
+rot = 0.004*sin(time*0.13) + 0.004*(mid_att - 1);
+q1 = treb_att;
+
+@warp
+fn hash(px: vec2u, seed: u32) -> f32 {
+  var h = (px.x * 1597334677u) ^ (px.y * 3812015801u) ^ (seed * 2654435761u);
+  h = (h ^ (h >> 16u)) * 2246822519u;
+  h = h ^ (h >> 13u);
+  return f32(h) / 4294967295.0;
+}
+
+fn warp(p: Pixel) -> vec3f {
+  let prev = tex_main_clamp(p.uv);
+  let px = vec2u(p.uv_orig * u.texsize.xy);
+  let n = hash(px, u32(u.frame));
+  let star = step(1.0 - 0.0004 * (0.5 + u.q1), n);
+  let tint = mix(vec3f(0.6, 0.8, 1.0), vec3f(1.0, 0.85, 0.6), u.rand_frame.z);
+  return prev + tint * star * 3.0;
+}
+
+@comp
+#include "color"
+
+fn comp(p: Pixel) -> vec3f {
+  let c = tex_main_clamp(p.uv) + blur1(p.uv) * 0.6 + blur2(p.uv) * 0.3;
+  return tonemap(c);
+}

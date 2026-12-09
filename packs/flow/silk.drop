@@ -1,0 +1,49 @@
+// Silk: two curl flows at different scales pull the scope in opposite
+// directions, so the line stretches into fine threads. Comp splits the
+// channels radially on bass for a chromatic fringe.
+
+@init
+decay = 0.982;
+wave_mode = 1;
+wave_thick = 1.5;
+wave_additive = 1;
+wave_a = 0.45;
+wave_scale = 1.3;
+
+@frame
+zoom = 1.003;
+q1 = time*0.06;
+q2 = 0.0016 + 0.002*mid_att;
+q3 = bass_att;
+wave_r = 0.6 + 0.4*sin(time*0.31);
+wave_g = 0.5 + 0.4*sin(time*0.23 + 2);
+wave_b = 0.9;
+
+@warp
+#include "noise"
+#include "color"
+
+fn motion(m: Motion, p: Pixel) -> Motion {
+  var o = m;
+  let q = aspect_uv(p.uv_orig);
+  let f = curl(q * 1.6 + u.q1) - curl(q * 4.5 - u.q1 * 1.3) * 0.45;
+  o.dx = f.x * u.q2;
+  o.dy = f.y * u.q2;
+  return o;
+}
+
+fn warp(p: Pixel) -> vec3f {
+  let c = tex_main(p.uv);
+  return hue_shift(c + (c - blur1(p.uv)) * 0.06, 0.0015);
+}
+
+@comp
+#include "color"
+
+fn comp(p: Pixel) -> vec3f {
+  let d = (p.uv_orig - 0.5) * (0.004 + 0.006 * u.q3);
+  let r = tex_main_clamp(p.uv + d).r;
+  let g = tex_main_clamp(p.uv).g;
+  let b = tex_main_clamp(p.uv - d).b;
+  return tonemap(vec3f(r, g, b) * 1.2 + blur2(p.uv) * 0.3);
+}

@@ -1,0 +1,44 @@
+// Aurora: the spectrum is drawn as a wavering ribbon across the middle and
+// the feedback rises and sways, so every beat leaves a curtain of light.
+// Bass brightens the ribbon, treble shifts the colours.
+
+@init
+decay = 0.975;
+wave_mode = 0;
+
+@frame
+dy = 0.0022;
+q1 = time;
+q2 = bass_att;
+q3 = treb_att;
+
+@warp
+#include "color"
+#include "noise"
+
+fn motion(m: Motion, p: Pixel) -> Motion {
+  var o = m;
+  o.dx = 0.0018 * snoise(vec2f(p.y * 2.5, u.q1 * 0.15));
+  return o;
+}
+
+fn warp(p: Pixel) -> vec3f {
+  let prev = mix(tex_main(p.uv), blur1(p.uv), 0.12);
+  let x = p.uv_orig.x;
+  let y0 = 0.6 + 0.06 * snoise(vec2f(x * 2.0, u.q1 * 0.1));
+  let d = abs(p.uv_orig.y - y0);
+  let s = spectrum(0.04 + 0.6 * abs(x - 0.5) * 2.0);
+  let glow = exp(-d * 120.0) * s * (0.4 + 0.6 * u.q2);
+  let hue = palette(x * 0.4 + u.q1 * 0.02 + u.q3 * 0.1,
+                    vec3f(0.4, 0.6, 0.5), vec3f(0.4, 0.4, 0.5), vec3f(1.0), vec3f(0.3, 0.1, 0.6));
+  return prev + hue * glow * 0.3;
+}
+
+@comp
+#include "color"
+
+fn comp(p: Pixel) -> vec3f {
+  let sky = vec3f(0.0, 0.015, 0.04) * (1.0 - p.uv_orig.y);
+  let c = tex_main_clamp(p.uv) * 1.1 + blur2(p.uv) * 0.5 + blur3(p.uv) * 0.35;
+  return tonemap(c) + sky;
+}

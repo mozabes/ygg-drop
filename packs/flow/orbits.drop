@@ -1,0 +1,34 @@
+// Orbits: almost all frame code. The circle scope travels a Lissajous path,
+// its size follows bass, and the feedback slowly shrinks and turns, so the
+// trail spirals inward while its hue drifts.
+
+@init
+decay = 0.975;
+wave_mode = 2;
+wave_thick = 2;
+wave_additive = 1;
+wave_a = 0.7;
+
+@frame
+zoom = 0.985;
+rot = 0.012 + 0.01*sin(time*0.17);
+wave_x = 0.5 + 0.28*cos(time*0.71);
+wave_y = 0.5 + 0.28*sin(time*0.93);
+wave_scale = 0.35 + 0.35*bass_att;
+wave_r = 0.5 + 0.5*sin(time*0.4);
+wave_g = 0.5 + 0.5*sin(time*0.4 + 2.1);
+wave_b = 0.5 + 0.5*sin(time*0.4 + 4.2);
+
+@warp
+#include "color"
+
+fn warp(p: Pixel) -> vec3f {
+  return hue_shift(tex_main_clamp(p.uv), 0.004) * 0.995;
+}
+
+@comp
+#include "color"
+
+fn comp(p: Pixel) -> vec3f {
+  return tonemap(tex_main_clamp(p.uv) + blur1(p.uv) * 0.5 + blur3(p.uv) * 0.3);
+}
