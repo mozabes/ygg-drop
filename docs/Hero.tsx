@@ -50,7 +50,7 @@ export function Hero() {
     let gone = false;
     const synth = beat(ac);
     const ro = new ResizeObserver(() => live?.resize(canvas.clientWidth, canvas.clientHeight));
-    mountDrop(canvas, { audioContext: ac, source: synth.node, preset: 'retro/synthwave', cycle: 12 })
+    mountDrop(canvas, { audioContext: ac, source: synth.node, preset: 'retro/demo-plasma', cycle: 12 })
       .then((d) => {
         if (gone) return d.destroy();
         live = d;
