@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type FormEvent, type MouseEvent } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type FormEvent } from 'react';
 import { initWebGPU, createLoop } from 'ygg-engine';
 import {
-  AlertDialog, Button, Checkbox, Code, Dialog, Input, NumberInput, Splitter, Tabs, Toolbar, ToolbarSeparator,
-  ToastProvider, TreeView, useHotkeys, useToast, type TreeNode,
+  AlertDialog, Button, Checkbox, ChevronLeftIcon, ChevronRightIcon, Code, Dialog, Dropdown, FileButton, Input, Menu,
+  MenuDivider, MenuIcon, MenuItem, NumberInput, PauseIcon, PlayIcon, Range, Row, RowList, Splitter, Tabs, Text, Toolbar, ToolbarSeparator, ToastProvider, TreeView,
+  useHotkeys, useToast, type TreeNode,
 } from '@mozabes/ygg-ui';
 import { Visualizer, type Diagnostics } from '../visualizer.js';
 import { Library, presetPath, libPath, safeName } from '../library.js';
@@ -29,6 +30,8 @@ const NAME_TITLES: Record<NameAction, string> = {
   'new-preset': 'New preset', duplicate: 'Duplicate preset', rename: 'Rename preset', 'new-pack': 'New pack', 'new-lib': 'New lib file',
 };
 
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
 function debounce<A extends unknown[]>(ms: number, fn: (...a: A) => void) {
   let t = 0;
   return (...a: A) => { clearTimeout(t); t = window.setTimeout(() => fn(...a), ms); };
@@ -46,8 +49,7 @@ function DropApp() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const paneRef = useRef<HTMLDivElement>(null);
   const meterRefs = useRef<(HTMLDivElement | null)[]>([]);
-  const fpsRef = useRef<HTMLSpanElement>(null);
-  const seekRef = useRef<HTMLDivElement>(null);
+  const fpsRef = useRef<HTMLParagraphElement>(null);
   const viz = useRef<Visualizer | null>(null);
   const library = useRef(new Library()).current;
   const { toast } = useToast();
@@ -110,8 +112,6 @@ function DropApp() {
             if (el) el.style.transform = `scaleY(${Math.min(1, x / 3)})`;
           });
           if (fpsRef.current && v.frame % 15 === 0) fpsRef.current.textContent = `${v.fps.toFixed(0)} fps`;
-          const el = v.audio.element;
-          if (seekRef.current && el.duration) seekRef.current.style.transform = `scaleX(${el.currentTime / el.duration})`;
         });
         loop.start();
         stopLoop = () => loop.stop();
@@ -324,8 +324,6 @@ function DropApp() {
   };
 
   // ── audio ─────────────────────────────────────────────────────────────
-  const fileInput = useRef<HTMLInputElement>(null);
-  const packInput = useRef<HTMLInputElement>(null);
   const useMic = async () => {
     try { await viz.current?.audio.useMic(); setAudioLabel('Microphone'); } catch (e) { say((e as Error).message, 'danger'); }
   };
@@ -336,12 +334,6 @@ function DropApp() {
     const el = viz.current?.audio.element;
     if (!el?.src) return;
     if (el.paused) void el.play(); else el.pause();
-  };
-  const seek = (e: MouseEvent<HTMLDivElement>) => {
-    const el = viz.current?.audio.element;
-    if (!el?.duration) return;
-    const r = e.currentTarget.getBoundingClientRect();
-    el.currentTime = ((e.clientX - r.left) / r.width) * el.duration;
   };
 
   // ── keys (ignored while typing, including in the code editor) ────────
@@ -424,53 +416,60 @@ function DropApp() {
           {overlay && (
             <div className="overlay">
               <Toolbar className="overlay-bar" aria-label="Preset">
-                <Button size="small" variant="neutral" onClick={() => step(-1)} title="Previous (←)">◀</Button>
-                <span className="grow mono">{current ? `${current.pack} / ${current.name}` : '—'}</span>
-                <Button size="small" variant="neutral" onClick={() => step(1)} title="Next (→)">▶</Button>
+                <Button size="small" variant="neutral" onClick={() => step(-1)} title="Previous (←)" aria-label="Previous preset"><ChevronLeftIcon /></Button>
+                <Text as="span" size="small" mono lines={1} className="grow">{current ? `${current.pack} / ${current.name}` : '—'}</Text>
+                <Button size="small" variant="neutral" onClick={() => step(1)} title="Next (→)" aria-label="Next preset"><ChevronRightIcon /></Button>
                 <ToolbarSeparator />
                 <Checkbox size="small" label="cycle" checked={autoCycle} onChange={e => setAutoCycle(e.target.checked)} />
                 <NumberInput size="small" className="duration" aria-label="Seconds per preset" min={3} value={prefs.duration}
                   onChange={v => updatePrefs({ duration: Math.max(3, v || 30) })} />
                 <Checkbox size="small" label="shuffle" checked={shuffle} onChange={e => setShuffle(e.target.checked)} />
                 <ToolbarSeparator />
-                <span className="mono muted" ref={fpsRef} />
+                <Text as="span" size="small" tone="muted" mono ref={fpsRef} />
                 <Button size="small" variant="neutral" onClick={() => updatePrefs({ editorOpen: !prefs.editorOpen })} title="Toggle editor (E)">
                   {prefs.editorOpen ? 'hide editor' : 'editor'}
                 </Button>
               </Toolbar>
               <Toolbar className="overlay-bar" aria-label="Audio">
-                <Button size="small" onClick={() => fileInput.current?.click()}>file</Button>
+                <FileButton size="small" accept="audio/*,video/*" onFiles={([f]) => void importFile(f)}>file</FileButton>
                 <Button size="small" onClick={useMic}>mic</Button>
                 <Button size="small" onClick={useTab} title="Share a tab with 'Share tab audio' ticked">tab</Button>
                 {viz.current?.audio.kind === 'file' && (
-                  <Button size="small" variant="neutral" onClick={togglePlay} title="Play/pause (Space)">{playing ? '❚❚' : '▶'}</Button>
+                  <Button size="small" variant="neutral" onClick={togglePlay} title="Play/pause (Space)" aria-label={playing ? 'Pause' : 'Play'}>{playing ? <PauseIcon /> : <PlayIcon />}</Button>
                 )}
-                <span className="grow muted">{audioLabel || 'no audio — drop a file, or use mic / tab'}</span>
+                <Text as="span" size="small" tone="muted" lines={1} className="grow">{audioLabel || 'no audio — drop a file, or use mic / tab'}</Text>
                 <div className="meters" aria-hidden="true">
                   {['bass', 'mid', 'treb'].map((n, i) => (
                     <div key={n} className="meter" title={n}><div ref={el => { meterRefs.current[i] = el; }} /></div>
                   ))}
                 </div>
               </Toolbar>
-              {viz.current?.audio.kind === 'file' && <div className="seek" onClick={seek}><div ref={seekRef} /></div>}
+              {viz.current?.audio.kind === 'file' && <SeekBar audio={viz.current.audio.element} />}
             </div>
           )}
-          <input ref={fileInput} type="file" accept="audio/*,video/*" hidden
-            onChange={e => { const f = e.target.files?.[0]; if (f) void importFile(f); e.target.value = ''; }} />
         </div>
 
         <div className="editor">
           <Splitter defaultValue={24} min={12} max={50} collapsed={prefs.sidebar ? false : 'first'} handleLabel="Resize browser">
             <aside className="browser">
               <div className="browser-actions">
-                <Button size="small" variant="neutral" onClick={() => setNaming('new-preset')} title={`New preset in ${browsePack}`}>+ preset</Button>
-                <Button size="small" variant="neutral" onClick={() => setNaming('new-pack')}>+ pack</Button>
-                <Button size="small" variant="neutral" onClick={() => setNaming('new-lib')}>+ lib</Button>
-                <Button size="small" variant="neutral" onClick={() => setNaming('duplicate')} disabled={!current}>dup</Button>
-                <Button size="small" variant="neutral" onClick={() => setNaming('rename')} disabled={!current}>rename</Button>
-                <Button size="small" variant="neutral" onClick={() => setDeleting(deleteTarget)} disabled={!deleteTarget}>delete</Button>
-                <Button size="small" variant="neutral" onClick={exportPack} title="Download this pack (with its lib includes) as JSON">export</Button>
-                <Button size="small" variant="neutral" onClick={() => packInput.current?.click()} title="Import a pack .json or a .drop preset">import</Button>
+                <Dropdown trigger={<Button size="small" caret>New</Button>}>
+                  <Menu>
+                    <MenuItem onClick={() => setNaming('new-preset')}>Preset in {browsePack}</MenuItem>
+                    <MenuItem onClick={() => setNaming('new-pack')}>Pack</MenuItem>
+                    <MenuItem onClick={() => setNaming('new-lib')}>Lib file</MenuItem>
+                  </Menu>
+                </Dropdown>
+                <Dropdown trigger={<Button size="small" caret>Edit</Button>}>
+                  <Menu>
+                    <MenuItem onClick={() => setNaming('rename')} disabled={!current}>Rename</MenuItem>
+                    <MenuItem onClick={() => setNaming('duplicate')} disabled={!current}>Duplicate</MenuItem>
+                    <MenuItem onClick={exportPack} title="Download this pack (with its lib includes) as JSON">Export pack</MenuItem>
+                    <MenuDivider />
+                    <MenuItem danger onClick={() => setDeleting(deleteTarget)} disabled={!deleteTarget}>Delete</MenuItem>
+                  </Menu>
+                </Dropdown>
+                <FileButton size="small" accept=".json,.drop" onFiles={([f]) => void importFile(f)} title="Import a pack .json or a .drop preset">Import</FileButton>
               </div>
               <TreeView
                 className="browser-tree"
@@ -484,8 +483,6 @@ function DropApp() {
               <div className="browser-foot">
                 {library.persistsToDisk ? 'saving to disk (dev)' : 'saving to browser storage'} · new presets go in <b>{browsePack}</b>
               </div>
-              <input ref={packInput} type="file" accept=".json,.drop" hidden
-                onChange={e => { const f = e.target.files?.[0]; if (f) void importFile(f); e.target.value = ''; }} />
             </aside>
 
             <div className="editor-main">
@@ -498,7 +495,7 @@ function DropApp() {
                 onChange={v => setTab(v as Tab)}
                 actions={
                   <>
-                    <Button size="small" variant="text" onClick={() => updatePrefs({ sidebar: !prefs.sidebar })} title="Toggle browser">☰</Button>
+                    <Button size="small" variant="text" onClick={() => updatePrefs({ sidebar: !prefs.sidebar })} title="Toggle browser" aria-label="Toggle browser"><MenuIcon /></Button>
                     <Button size="small" variant="neutral" onClick={revert} disabled={!activeDirty} title="Discard unsaved changes">revert</Button>
                     <Button size="small" variant={activeDirty ? 'primary' : 'default'} onClick={() => void save()} disabled={!activeDirty} title="Ctrl+S">save</Button>
                   </>
@@ -520,15 +517,21 @@ function DropApp() {
               </Tabs>
               <div className="problems" role="status">
                 {allDiags.length === 0
-                  ? <span className="ok">✓ compiled</span>
-                  : allDiags.map((d, i) => (
-                    <button key={i} type="button" className={d.severity} onClick={() => {
-                      if ((SECTIONS as readonly string[]).includes(d.file)) setTab(d.file as Section);
-                      else if (d.file.startsWith('lib/')) setTab(`lib:${d.file.slice(4)}`);
-                    }}>
-                      <b>{d.file}:{d.line}</b> {d.message}
-                    </button>
-                  ))}
+                  ? <Text size="xSmall" tone="success" mono>✓ compiled</Text>
+                  : (
+                    <RowList divided={false}>
+                      {allDiags.map((d, i) => (
+                        <Row key={i} className="problem" onClick={() => {
+                          if ((SECTIONS as readonly string[]).includes(d.file)) setTab(d.file as Section);
+                          else if (d.file.startsWith('lib/')) setTab(`lib:${d.file.slice(4)}`);
+                        }}>
+                          <Text size="xSmall" mono>
+                            <Text as="strong" size="xSmall" mono tone={d.severity === 'error' ? 'danger' : 'warning'}>{d.file}:{d.line}</Text> {d.message}
+                          </Text>
+                        </Row>
+                      ))}
+                    </RowList>
+                  )}
               </div>
             </div>
           </Splitter>
@@ -553,6 +556,26 @@ function DropApp() {
         onCancel={() => setDeleting(null)}
       />
     </div>
+  );
+}
+
+/** Its own component, so the clock ticking doesn't re-render the editor. */
+function SeekBar({ audio }: { audio: HTMLAudioElement }) {
+  const [time, setTime] = useState({ at: audio.currentTime, length: audio.duration || 1 });
+  useEffect(() => {
+    const sync = () => setTime({ at: audio.currentTime, length: audio.duration || 1 });
+    const events = ['timeupdate', 'durationchange', 'seeked'];
+    events.forEach(e => audio.addEventListener(e, sync));
+    return () => events.forEach(e => audio.removeEventListener(e, sync));
+  }, [audio]);
+  return (
+    <Range aria-label="Position in the song" min={0} max={time.length} step={0.1} value={time.at} format={clock} tooltip="bottom"
+      onChange={e => {
+        // Show the new place at once: seeking takes a moment, and until then the slider would jump back.
+        const at = Number(e.target.value);
+        setTime(t => ({ ...t, at }));
+        audio.currentTime = at;
+      }} />
   );
 }
 
