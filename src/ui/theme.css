@@ -37,7 +37,6 @@
   --ygg-input-border-color: #2a2342;
   --ygg-input-border-color-hover: #3a3159;
   --ygg-input-border-color-focus: var(--ygg-color-violet-400);
-  --ygg-input-focus-ring-color: color-mix(in srgb, var(--ygg-color-violet-400) 45%, transparent);
   --ygg-input-color: var(--ygg-body-color);
 
   /* type */
