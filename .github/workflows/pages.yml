@@ -41,7 +41,7 @@ jobs:
         run: yarn install --immutable && yarn build
       - name: Build app
         working-directory: ygg-drop
-        run: npm ci && npx vite build --base /ygg-drop/
+        run: npm ci && npx vite build
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
