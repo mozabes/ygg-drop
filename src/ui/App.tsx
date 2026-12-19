@@ -429,6 +429,7 @@ function DropApp() {
                 <Button size="small" variant="neutral" onClick={() => updatePrefs({ editorOpen: !prefs.editorOpen })} title="Toggle editor (E)">
                   {prefs.editorOpen ? 'hide editor' : 'editor'}
                 </Button>
+                <Button size="small" variant="neutral" href="/" target="_blank" title="Docs, in a new tab so the music keeps playing">docs</Button>
               </Toolbar>
               <Toolbar className="overlay-bar" aria-label="Audio">
                 <FileButton size="small" accept="audio/*,video/*" onFiles={([f]) => void importFile(f)}>file</FileButton>

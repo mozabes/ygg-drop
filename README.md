@@ -16,7 +16,7 @@ change).
 
 ```bash
 npm install
-npm run dev        # http://localhost:5185
+npm run dev        # http://localhost:5185, player at /player/
 npm run typecheck
 npm run build      # static dist/
 ```

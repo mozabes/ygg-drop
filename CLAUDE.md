@@ -5,7 +5,7 @@ Presets are WGSL + small JS equation blocks, organised into packs; a shared WGSL
 pulled in with `#include`. Chrome/Edge only (WebGPU).
 
 ```bash
-npm run dev        # http://localhost:5185 — editor saves straight to packs/ and lib/
+npm run dev        # http://localhost:5185 (player at /player/) — editor saves straight to packs/ and lib/
 npm run typecheck
 npm run build      # static dist/; edits there go to localStorage, move them with pack export/import
 ```
@@ -47,7 +47,9 @@ cheat sheet for the same, and `docs/Docs.tsx` the docs page — **update all thr
 
 ## Docs
 
-`docs/` is a second Vite page (`/docs/`, an input in `vite.config.ts`): React + ygg-ui, coloured by
+Three Vite pages (inputs in `vite.config.ts`): `/` is the landing page and docs (`index.html`, code in
+`docs/`), `/player/` is the app (`player/index.html`, code in `src/`), and `/docs/` redirects to `/`
+for old links. The landing page is React + ygg-ui, coloured by
 `src/ui/theme.css`, with Unbounded as the display face (`docs/docs.css`). The hero runs the real
 visualizer through `src/embed.ts`, fed by a silent synthetic beat (tapped, never played). The
 packs list is read from `packs/` at build time.

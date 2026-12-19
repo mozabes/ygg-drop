@@ -85,8 +85,8 @@ export function Hero() {
           audio into motion, plus two WGSL shaders, and the picture changes as you type.
         </Text>
         <div className="hero-actions">
-          <Button href="../" variant="primary" size="large" pill>
-            Open ygg-drop
+          <Button href="/player/" variant="primary" size="large" pill>
+            Open the player
           </Button>
           <Button href="https://github.com/mozabes/ygg-drop" target="_blank" variant="default" size="large" pill>
             GitHub
