@@ -1,0 +1,68 @@
+// Canyon: a landscape made of the last few seconds of music. The feedback is
+// a history of the spectrum, one row of pixels per moment; comp raymarches it
+// as a height map. Bass builds the outer walls, treble the valley floor.
+
+@init
+decay = 1;
+wave_mode = 0;
+
+@frame
+q1 = time;
+q2 = bass_att;
+q3 = 0.25*sin(time*0.13);
+
+@warp
+#include "audio"
+
+fn warp(p: Pixel) -> vec3f {
+  // whole-pixel steps, so the history never blurs
+  let rows = max(1, i32(round(u.texsize.y / 240.0)));
+  let px = vec2i(p.uv_orig * u.texsize.xy);
+  if (px.y >= rows) { return textureLoad(t_main, px - vec2i(0, rows), 0).rgb; }
+  let x = abs(p.x);
+  return vec3f(spectrum_soft(0.95 - 0.9 * x, 0.02 + 0.06 * x));
+}
+
+@comp
+#include "color"
+
+const DEPTH: f32 = 14.0;
+
+fn height(q: vec2f) -> f32 {
+  let uv = vec2f(q.x / 10.0 + 0.5, 1.0 - q.y / DEPTH); // new rows start at the far end
+  let h = blur2(uv).r;
+  let slope = smoothstep(0.3, 4.0, abs(q.x));
+  return h * h * (0.35 + 2.6 * slope);
+}
+
+fn comp(p: Pixel) -> vec3f {
+  let q = aspect_uv(p.uv_orig);
+  let ro = vec3f(u.q3, 1.5, 0.0);
+  let rd = normalize(vec3f(q.x - u.q3 * 0.1, -q.y - 0.16, 0.8));
+
+  let sky_t = clamp(0.5 - q.y, 0.0, 1.0);
+  let glow = exp(-length(vec2f(q.x * 0.6, q.y + 0.14)) * 5.0);
+  let sky = mix(vec3f(0.16, 0.05, 0.16), vec3f(0.01, 0.02, 0.07), sky_t)
+          + vec3f(1.0, 0.45, 0.2) * glow * (0.45 + 0.5 * u.q2);
+
+  var t = 0.3;
+  var hit = false;
+  for (var i = 0; i < 150; i++) {
+    let at = ro + rd * t;
+    if (at.z > DEPTH || at.y > 3.2) { break; }
+    let gap = at.y - height(at.xz);
+    if (gap < 0.004 * t) { hit = true; break; }
+    t += max(gap * 0.3, 0.006 * t);
+  }
+  if (!hit) { return tonemap(sky); }
+
+  let at = ro + rd * t;
+  let e = 0.06;
+  let h = height(at.xz);
+  let n = normalize(vec3f(h - height(at.xz + vec2f(e, 0.0)), e, h - height(at.xz + vec2f(0.0, e))));
+  let rock = palette(h * 0.28 + 0.05, vec3f(0.45, 0.3, 0.4), vec3f(0.45, 0.3, 0.35), vec3f(1.0), vec3f(0.55, 0.75, 0.9));
+  let sun = max(dot(n, normalize(vec3f(0.0, 0.5, 0.9))), 0.0);
+  let contour = smoothstep(0.12, 0.0, abs(fract(h * 7.0) - 0.5)) * 0.5;
+  let col = rock * (0.2 + sun * 0.9 + contour * (0.4 + u.q2));
+  return tonemap(mix(sky, col, exp(-t * t * 0.012)));
+}

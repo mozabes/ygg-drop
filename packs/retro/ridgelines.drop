@@ -1,0 +1,53 @@
+// Ridgelines: stacked white lines on black, like the pulsar plot on the 1979
+// album sleeve. The feedback stores the spectrum's history, one row of pixels
+// per moment, and each line reads a different moment. New sound enters at the
+// front and moves back.
+
+@init
+decay = 1;
+wave_mode = 0;
+
+@frame
+q1 = time;
+
+@warp
+#include "audio"
+
+fn warp(p: Pixel) -> vec3f {
+  // whole-pixel steps, so the history never blurs
+  let rows = max(1, i32(round(u.texsize.y / 300.0)));
+  let px = vec2i(p.uv_orig * u.texsize.xy);
+  if (px.y >= rows) { return textureLoad(t_main, px - vec2i(0, rows), 0).rgb; }
+  let x = abs(p.x);
+  // lopsided, so the two halves aren't a mirror image
+  let s = spectrum_soft(0.1 + 0.8 * x * select(0.75, 1.0, p.x > 0.0), 0.012 + 0.07 * exp(-x * 5.0));
+  return vec3f(max(s - 0.12, 0.0) * 1.1);
+}
+
+@comp
+const LINES: i32 = 44;
+
+fn ridge(x: f32, i: f32) -> f32 {
+  let h = tex_main_clamp(vec2f(x + 0.5, 0.01 + 0.97 * i / f32(LINES))).r;
+  let hump = exp(-x * x * 26.0);
+  let flutter = (noise_mq(vec2f(x * 1.1, i * 0.37)).x - 0.5) * 0.004;
+  return h * h * hump * 0.2 + flutter;
+}
+
+fn comp(p: Pixel) -> vec3f {
+  let q = aspect_uv(p.uv_orig);
+  let x = q.x * 0.85;
+  let px = 1.0 / u.texsize.y;
+  var ink = 0.0;
+  // front line first: the first one above this pixel hides everything behind
+  for (var i = 0; i < LINES; i++) {
+    let y0 = 0.4 - 0.7 * f32(i) / f32(LINES);
+    let h = ridge(x, f32(i));
+    let slope = (ridge(x + px, f32(i)) - h) / px;
+    let d = (q.y - (y0 - h)) / sqrt(1.0 + slope * slope);
+    ink = max(ink, smoothstep(1.6 * px + 0.0006, 0.4 * px, abs(d)));
+    if (d > 0.0) { break; }
+  }
+  let inside = smoothstep(0.43, 0.425, abs(x));
+  return vec3f(0.95, 0.95, 0.92) * ink * inside + vec3f(0.008);
+}

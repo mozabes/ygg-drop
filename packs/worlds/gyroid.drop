@@ -1,0 +1,59 @@
+// Gyroid: flying through an endless curved lattice. Comp marches a ray per
+// pixel; the feedback isn't used. Bass is the speed and sends bands of light
+// down the walls.
+
+@init
+wave_mode = 0;
+
+@frame
+travel = travel + 0.012*(0.6 + bass_att);
+q1 = travel;
+q2 = bass_att;
+q3 = time;
+q4 = 0.25*sin(time*0.19);
+
+@comp
+#include "space"
+#include "color"
+
+fn map(p: vec3f) -> f32 {
+  let g = p * 1.7;
+  let wall = (abs(dot(sin(g), cos(g.yzx))) - 0.16) * 0.36;
+  return max(wall, 0.75 - length(p.xy)); // keep a clear path for the camera
+}
+
+fn normal_at(p: vec3f) -> vec3f {
+  let e = vec2f(0.01, 0.0);
+  return normalize(vec3f(map(p + e.xyy) - map(p - e.xyy),
+                         map(p + e.yxy) - map(p - e.yxy),
+                         map(p + e.yyx) - map(p - e.yyx)));
+}
+
+fn comp(p: Pixel) -> vec3f {
+  let q = vec2f(1.0, -1.0) * aspect_uv(p.uv_orig) * rot2(u.q3 * 0.07);
+  var rd = normalize(vec3f(q, 0.6));
+  let bank = rot2(u.q4) * rd.xz;
+  rd = vec3f(bank.x, rd.y, bank.y);
+  let ro = vec3f(0.0, 0.0, u.q1 * 2.0);
+
+  var t = 0.0;
+  var halo = 0.0;
+  for (var i = 0; i < 80; i++) {
+    let d = map(ro + rd * t);
+    halo += exp(-d * 9.0) * 0.012;
+    if (d < 0.002 * (1.0 + t) || t > 22.0) { break; }
+    t += d * 0.85;
+  }
+
+  let at = ro + rd * t;
+  let n = normal_at(at);
+  let base = palette(at.z * 0.06 + dot(n, vec3f(0.18, 0.12, 0.0)) + u.q3 * 0.02, vec3f(0.55, 0.4, 0.5), vec3f(0.45, 0.35, 0.45), vec3f(1.0), vec3f(0.0, 0.25, 0.5));
+  let facing = max(dot(n, -rd), 0.0);
+  let rim = pow(1.0 - facing, 3.0);
+  let band = pow(0.5 + 0.5 * sin(at.z * 1.2 - u.q3 * 5.0), 12.0) * u.q2;
+  // engraved lines that follow the surface
+  let lines = smoothstep(0.1, 0.0, abs(fract((at.x + at.y + at.z) * 3.0) - 0.5)) * exp(-t * 0.25);
+  let lit = base * (0.05 + 0.75 * facing * facing + lines * 0.5) + base.zxy * (rim * 0.7 + band * 0.9);
+  let fog = exp(-t * 0.2);
+  return tonemap(lit * fog + base.yzx * halo * 0.5 * (0.5 + 0.5 * u.q2));
+}

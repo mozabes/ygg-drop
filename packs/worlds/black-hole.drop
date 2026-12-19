@@ -1,0 +1,84 @@
+// Black hole: rays bend around the centre, so the far side of the disc shows
+// above and below it. Each ring of the disc is one slice of the spectrum, bass
+// on the inside.
+
+@init
+wave_mode = 0;
+
+@frame
+spin = spin + 0.006*(0.7 + bass_att);
+q1 = spin;
+q2 = bass_att;
+q3 = 0.16 + 0.12*sin(time*0.11);
+q4 = time*0.03;
+q5 = 0.25*sin(time*0.07);
+
+@comp
+#include "space"
+#include "color"
+#include "hash"
+
+fn stars(d: vec3f) -> vec3f {
+  let q = vec2f(atan2(d.z, d.x) / TAU * 160.0, d.y * 50.0);
+  let id = floor(q);
+  let r = hash22(id);
+  let dist = length(fract(q) - 0.2 - 0.6 * r);
+  let on = step(0.88, hash21(id + 7.0));
+  return mix(vec3f(0.6, 0.75, 1.0), vec3f(1.0, 0.8, 0.6), r.x) * on * smoothstep(0.14, 0.0, dist) * r.y;
+}
+
+// rgb + how much of what's behind it the disc hides
+fn disc(at: vec3f, rd: vec3f) -> vec4f {
+  let r = length(at.xz);
+  let x = (r - 2.4) / 5.0;
+  if (x < 0.0 || x > 1.0) { return vec4f(0.0); }
+  let a = atan2(at.z, at.x) / TAU;
+  let grain = noise_hq(vec2f(a * 2.0 + r * 0.16 - u.q1 * 0.5, r * 0.22)).x * 0.6
+            + noise_mq(vec2f(a * 2.0 + r * 0.22 - u.q1 * 0.7, r * 0.4)).x * 0.4;
+  let level = spectrum(0.04 + x * 0.75);
+  let edge = smoothstep(0.0, 0.06, x) * smoothstep(1.0, 0.5, x);
+  // the side turning towards you is brighter
+  let towards = 1.0 - 0.65 * dot(normalize(vec3f(-at.z, 0.0, at.x)), rd);
+  let heat = mix(vec3f(1.0, 0.85, 0.65), vec3f(0.95, 0.25, 0.06), smoothstep(0.0, 0.6, x));
+  let k = edge * (0.25 + grain * grain * 1.6);
+  return vec4f(heat * k * towards * (0.45 + 1.8 * level * level), clamp(k * 1.2, 0.0, 0.9));
+}
+
+fn comp(p: Pixel) -> vec3f {
+  let q = vec2f(1.0, -1.0) * aspect_uv(p.uv_orig) * rot2(u.q5);
+  let tilt = rot2(u.q3);
+  let turn = rot2(u.q4);
+  var ro = vec3f(0.0, 0.0, -13.0);
+  var rd = normalize(vec3f(q, 0.9));
+  let a = tilt * ro.yz;
+  let b = tilt * rd.yz;
+  let c = turn * vec2f(ro.x, a.y);
+  let d = turn * vec2f(rd.x, b.y);
+  ro = vec3f(c.x, a.x, c.y);
+  rd = vec3f(d.x, b.x, d.y);
+
+  var pos = ro;
+  var vel = rd;
+  let m = cross(pos, vel);
+  let h2 = dot(m, m);
+  var col = vec3f(0.0);
+  var through = 1.0;
+  var fell = false;
+  for (var i = 0; i < 110; i++) {
+    let r2 = dot(pos, pos);
+    if (r2 < 1.0) { fell = true; break; }
+    if (r2 > 200.0 && dot(pos, vel) > 0.0) { break; }
+    let r = sqrt(r2);
+    let dt = clamp(r * 0.09, 0.04, 0.8);
+    vel -= 1.5 * h2 * pos / (r2 * r2 * r) * dt;
+    let next = pos + vel * dt;
+    if (pos.y * next.y < 0.0) {
+      let s = disc(mix(pos, next, pos.y / (pos.y - next.y)), normalize(vel));
+      col += s.rgb * through;
+      through *= 1.0 - s.a;
+    }
+    pos = next;
+  }
+  if (!fell) { col += stars(normalize(vel)) * through; }
+  return tonemap(col * (1.1 + 0.3 * u.q2));
+}

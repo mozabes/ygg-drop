@@ -1,0 +1,44 @@
+// Code rain: green glyphs falling down a terminal. Each column listens to one
+// slice of the spectrum and brightens with it. Bass speeds up the fall.
+
+@init
+wave_mode = 0;
+
+@frame
+t = t + 0.016*(0.5 + 0.6*bass_att);
+q1 = t;
+q2 = time;
+
+@comp
+#include "hash"
+
+// a made-up 5x7 character, mirrored so it looks designed
+fn glyph(f: vec2f, id: f32) -> f32 {
+  let g = floor(f * vec2f(7.0, 9.0)) - 1.0;
+  if (g.x < 0.0 || g.x > 4.0 || g.y < 0.0 || g.y > 6.0) { return 0.0; }
+  let side = select(g.x, 4.0 - g.x, g.x > 2.0 && fract(id * 7.0) > 0.35);
+  return step(0.48, hash21(vec2f(side + id * 91.0, g.y + id * 37.0)));
+}
+
+fn layer(q: vec2f, rows: f32, salt: f32) -> vec3f {
+  let g = q * vec2f(rows * 1.35, rows);
+  let cell = floor(g);
+  let r = hash22(vec2f(cell.x, salt));
+  let level = spectrum(0.05 + 0.8 * hash21(vec2f(cell.x, salt + 3.0)));
+  let len = 0.8 + r.y * 0.9;                      // a drop's spacing, in screens
+  let head = u.q1 * (0.25 + 0.35 * r.x) + r.x * 10.0;
+  let behind = fract((head - (cell.y + 0.5) / rows) / len) * len * rows; // cells above the head
+  let trail = exp(-behind * 0.09);
+  let change = floor(u.q2 * (1.0 + 6.0 * hash21(cell + salt)));
+  let on = glyph(fract(g), hash21(cell + change * 0.37 + salt));
+  let green = vec3f(0.1, 1.0, 0.4) * trail * (0.5 + 2.0 * level);
+  let white = vec3f(0.7, 1.0, 0.85) * smoothstep(1.0, 0.5, behind) * 0.9;
+  return (green + white) * on;
+}
+
+fn comp(p: Pixel) -> vec3f {
+  let q = aspect_uv(p.uv_orig) + vec2f(0.0, 0.5);
+  let col = layer(q, 32.0, 1.0) + layer(q + 0.37, 58.0, 2.0) * 0.28;
+  let scan = 0.88 + 0.12 * sin(p.uv_orig.y * 500.0 * PI);
+  return col * scan * (1.0 - 0.5 * p.rad * p.rad) + vec3f(0.0, 0.014, 0.006);
+}

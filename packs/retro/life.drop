@@ -1,0 +1,63 @@
+// Life: Conway's Game of Life, played in the feedback buffer. Loud slices of
+// the spectrum drop new cells along the middle. Red holds the live cells and
+// green their afterglow.
+
+@init
+decay = 1;
+wave_mode = 0;
+
+@frame
+clock = clock + 0.16 + 0.12*min(bass_att, 2);
+q1 = above(clock, 1);
+clock = clock - q1;
+q2 = time;
+q3 = min(bass, 3);
+
+@warp
+#include "hash"
+
+fn cell_size() -> i32 { return max(2, i32(u.texsize.y / 110.0)); }
+
+fn cell_at(cell: vec2i, grid: vec2i) -> vec3f {
+  let c = (cell + grid) % grid; // the edges wrap round
+  let s = cell_size();
+  return textureLoad(t_main, c * s + s / 2, 0).rgb;
+}
+
+fn warp(p: Pixel) -> vec3f {
+  let s = cell_size();
+  let grid = max(vec2i(u.texsize.xy) / s, vec2i(1));
+  let cell = vec2i(p.uv_orig * u.texsize.xy) / s;
+  if (cell.x >= grid.x || cell.y >= grid.y) { return vec3f(0.0); }
+  let old = cell_at(cell, grid);
+  if (u.q1 < 0.5) { return vec3f(old.r, old.g * 0.99, 0.0); }
+
+  var n = 0;
+  for (var y = -1; y <= 1; y++) {
+    for (var x = -1; x <= 1; x++) {
+      if (x != 0 || y != 0) { n += i32(step(0.5, cell_at(cell + vec2i(x, y), grid).r)); }
+    }
+  }
+  var alive = n == 3 || (n == 2 && old.r > 0.5);
+
+  let f = (vec2f(cell) + 0.5) / vec2f(grid);
+  let level = spectrum(0.05 + 0.8 * abs(f.x * 2.0 - 1.0));
+  let near = exp(-pow((f.y - 0.5) * 7.0, 2.0));
+  let chance = 0.0005 + 0.05 * near * level * level * u.q3;
+  if (hash21(vec2f(cell) + floor(u.rand_frame.xy * 900.0)) < chance) { alive = true; }
+  return vec3f(select(0.0, 1.0, alive), select(old.g * 0.965, 1.0, alive), 0.0);
+}
+
+@comp
+#include "color"
+
+fn comp(p: Pixel) -> vec3f {
+  let s = max(2.0, floor(u.texsize.y / 110.0));
+  let f = fract(p.uv_orig * u.texsize.xy / s);
+  let dot_ = step(0.12, f.x) * step(0.12, f.y);
+  let c = tex_main_clamp(p.uv);
+  let age = hsv2rgb(vec3f(0.5 + (1.0 - c.g) * 0.4 + u.q2 * 0.008, 0.85, 1.0));
+  let live = vec3f(1.0, 0.95, 0.8) * step(0.5, c.r);
+  let trail = age * pow(clamp(c.g, 0.0, 1.0), 1.2) * 0.8 * step(c.r, 0.5);
+  return tonemap((live + trail) * dot_ + age * blur2(p.uv).g * 0.2);
+}

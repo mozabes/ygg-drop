@@ -1,0 +1,54 @@
+// Coral: the feedback grows its own pattern. Comparing two blurs of the last
+// frame pushes every pixel towards light or dark, which settles into winding
+// ridges. The pattern drifts outward; bass fattens the ridges and mids stir
+// them.
+
+@init
+decay = 1;
+wave_mode = 0;
+
+@frame
+zoom = 1.002 + 0.003*bass_att;
+rot = 0.0015*sin(time*0.1);
+q1 = time;
+q2 = 0.48 + 0.05*min(bass_att, 2);
+q3 = 0.0006*mid_att;
+
+@warp
+#include "noise"
+#include "hash"
+
+fn motion(m: Motion, p: Pixel) -> Motion {
+  var o = m;
+  let f = curl(aspect_uv(p.uv_orig) * 2.0 + u.q1 * 0.03);
+  o.dx = f.x * u.q3;
+  o.dy = f.y * u.q3;
+  return o;
+}
+
+fn warp(p: Pixel) -> vec3f {
+  let old = tex_main_clamp(p.uv).r;
+  let grain = hash21(p.uv_orig * u.texsize.xy + u.rand_frame.xy * 100.0) - 0.5;
+  let push = (blur1(p.uv).r - blur3(p.uv).r) * 5.0;
+  let goal = clamp(u.q2 + push + grain * 0.12, 0.0, 1.0);
+  return vec3f(mix(min(old, 1.0), goal, 0.2));
+}
+
+@comp
+#include "color"
+
+fn comp(p: Pixel) -> vec3f {
+  let e = u.texsize.zw * 2.0;
+  let h = blur1(p.uv).r;
+  // light the ridges as if they were raised
+  let n = normalize(vec3f(blur1(p.uv - vec2f(e.x, 0.0)).r - blur1(p.uv + vec2f(e.x, 0.0)).r,
+                          blur1(p.uv - vec2f(0.0, e.y)).r - blur1(p.uv + vec2f(0.0, e.y)).r, 0.35));
+  let light = normalize(vec3f(cos(u.q1 * 0.2), sin(u.q1 * 0.2), 0.8));
+  let diffuse = max(dot(n, light), 0.0);
+  let shine = pow(max(reflect(-light, n).z, 0.0), 24.0);
+  let ridge = smoothstep(0.35, 0.65, h);
+  let level = spectrum(0.04 + p.rad * 0.8);
+  let tint = palette(p.rad * 0.5 - u.q1 * 0.03, vec3f(0.6, 0.4, 0.45), vec3f(0.4, 0.35, 0.35), vec3f(1.0), vec3f(0.0, 0.25, 0.4));
+  let deep = tint.zxy * 0.12 + tint.yzx * level * level * 0.45;
+  return tonemap(mix(deep, tint * (0.2 + diffuse), ridge) + shine * 0.35 * ridge);
+}

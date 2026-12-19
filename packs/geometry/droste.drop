@@ -1,0 +1,57 @@
+// Droste: a picture that contains itself, twisted into a spiral. The feedback
+// holds a ring scope; comp bends it through a logarithm so each turn lands on
+// a smaller copy. You fall in forever, faster on bass.
+
+@init
+decay = 0.92;
+wave_mode = 2;
+wave_thick = 3;
+wave_additive = 1;
+wave_a = 0.8;
+wave_scale = 1.6;
+
+@frame
+rot = 0.012;
+fall = fall + 0.005*(0.5 + bass_att);
+q1 = fall;
+q2 = time;
+wave_r = 0.6 + 0.4*sin(time*0.5);
+wave_g = 0.5 + 0.4*sin(time*0.5 + 2);
+wave_b = 0.6 + 0.4*sin(time*0.5 + 4);
+
+@warp
+#include "color"
+
+fn warp(p: Pixel) -> vec3f {
+  return hue_shift(mix(tex_main_clamp(p.uv), blur1(p.uv), 0.15), 0.004);
+}
+
+@comp
+#include "space"
+#include "color"
+
+const INNER: f32 = 0.11;
+const SPAN: f32 = 1.3862944; // each copy is 4 times smaller than the last
+
+fn comp(p: Pixel) -> vec3f {
+  let q = aspect_uv(p.uv_orig);
+  let lr = log(max(length(q), 1e-4));
+  let an = atan2(q.y, q.x);
+  let k = SPAN / TAU;
+  // multiply the logarithm by 1 - ik: one trip round drops one copy
+  let x = lr + an * k - u.q1;
+  let y = an - lr * k + u.q2 * 0.05;
+  let cell = fract(x / SPAN);
+  let r = INNER * exp(cell * SPAN);
+  let uv = from_aspect(vec2f(cos(y), sin(y)) * r);
+  let c = tex_main_clamp(uv) * 0.5 + blur1(uv) * 0.25 + blur2(uv) * 0.15;
+
+  // a frame round each copy, ticked by the spectrum
+  let edge = min(cell, 1.0 - cell);
+  let frame = smoothstep(0.05, 0.035, edge);
+  let tick = abs(fract(y / TAU * 24.0) - 0.5) * 2.0;
+  let level = spectrum(0.05 + 0.75 * abs(fract(y / TAU) * 2.0 - 1.0));
+  let gold = palette(y / TAU + u.q2 * 0.02, vec3f(0.6, 0.45, 0.4), vec3f(0.4, 0.35, 0.3), vec3f(1.0), vec3f(0.0, 0.1, 0.3));
+  let band = gold * (0.3 + 1.6 * level * level * smoothstep(0.25, 0.4, tick));
+  return tonemap(mix(c, band, frame)) * smoothstep(0.0, 0.03, length(q));
+}

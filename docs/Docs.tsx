@@ -278,6 +278,8 @@ export function Docs() {
                 [c('"color"'), <>{c('hsv2rgb')} {c('rgb2hsv')} {c('hue_shift')} {c('palette')} (cosine palettes) {c('luma')} {c('tonemap')}</>],
                 [c('"noise"'), <>{c('snoise')} {c('fbm')}, and {c('curl')} for divergence-free flow fields</>],
                 [c('"space"'), <>{c('rot2')} {c('kaleido')} {c('from_aspect')} {c('mirror_uv')}</>],
+                [c('"hash"'), <>{c('hash21')} {c('hash22')}: repeatable random numbers from a point</>],
+                [c('"audio"'), <>{c('spectrum_soft')} {c('wave_soft')}: the same readings, averaged over a width</>],
               ]}
             />
           </Section>

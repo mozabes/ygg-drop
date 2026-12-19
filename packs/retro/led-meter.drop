@@ -1,0 +1,67 @@
+// LED meter: the spectrum display from an old hi-fi, with peak lights that
+// hang and then fall. The feedback keeps two numbers per column: the bar in
+// red and the peak in green.
+
+@init
+decay = 1;
+wave_mode = 0;
+
+@frame
+q1 = 0.012*60/max(fps, 20);
+
+@warp
+const COLS: f32 = 28.0;
+
+fn warp(p: Pixel) -> vec3f {
+  let col = (floor(p.uv_orig.x * COLS) + 0.5) / COLS;
+  let old = textureLoad(t_main, vec2i(vec2f(col, 0.5) * u.texsize.xy), 0).rgb;
+  let x = 0.05 + 0.82 * col;
+  let now = clamp((max(spectrum(x - 0.01), spectrum(x + 0.01)) - 0.1) * 1.15, 0.0, 1.0);
+  let bar = max(now, min(old.r, 1.0) - u.q1 * 1.8);
+  // blue counts down while the peak hangs
+  let fresh = bar >= old.g;
+  let hang = select(max(old.b - u.q1 * 2.0, 0.0), 1.0, fresh);
+  let peak = select(old.g - u.q1 * 0.6 * step(old.b, 0.0), bar, fresh);
+  return vec3f(bar, clamp(peak, 0.0, 1.0), hang);
+}
+
+@comp
+const COLS: f32 = 28.0;
+const ROWS: f32 = 26.0;
+
+fn led(row: f32) -> vec3f {
+  let h = row / ROWS;
+  if (h > 0.84) { return vec3f(1.0, 0.14, 0.1); }
+  if (h > 0.62) { return vec3f(1.0, 0.65, 0.08); }
+  return vec3f(0.12, 1.0, 0.4);
+}
+
+// uv in the panel: x 0..1, y 0 at the bottom row and 1 at the top
+fn panel(uv: vec2f, blurry: f32) -> vec3f {
+  if (uv.x < 0.0 || uv.x >= 1.0 || uv.y < 0.0 || uv.y >= 1.0) { return vec3f(0.0); }
+  let g = uv * vec2f(COLS, ROWS);
+  let row = floor(g.y);
+  let v = tex_main_clamp(vec2f((floor(g.x) + 0.5) / COLS, 0.5)).rg;
+  let f = abs(fract(g) - 0.5);
+  let shape = smoothstep(0.4 + blurry, 0.36 - blurry, f.x) * smoothstep(0.34 + blurry, 0.28 - blurry, f.y);
+  let on = step(row + 0.5, v.r * ROWS);
+  let top = step(abs(row - floor(v.g * (ROWS - 0.01))), 0.5) * step(0.02, v.g);
+  let lit = max(on, top);
+  let hot = 1.0 - dot(f, f) * 1.5;
+  return led(row) * (shape * (0.055 + lit * hot) + lit * 0.05);
+}
+
+fn comp(p: Pixel) -> vec3f {
+  let floor_y = 0.78;
+  let x = (p.uv_orig.x - 0.5) / 0.86 + 0.5;
+  let up = (floor_y - p.uv_orig.y) / 0.66;
+  var col = vec3f(0.012, 0.013, 0.016);
+  if (up >= 0.0) {
+    col += panel(vec2f(x, up), 0.0);
+  } else {
+    // a soft reflection on the shelf
+    let down = -up - 0.015;
+    col += panel(vec2f(x, down), 0.06) * 0.28 * exp(-down * 7.0);
+  }
+  return col;
+}

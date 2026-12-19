@@ -1,0 +1,40 @@
+// Moire: two sets of rings slide over each other and the pattern is all in
+// the overlap. The waveform ripples the rings, and each colour channel is
+// slightly out of step.
+
+@init
+wave_mode = 0;
+
+@frame
+t = t + 0.006*(0.6 + bass_att);
+q1 = 0.22*sin(t*0.9);
+q2 = 0.16*cos(t*1.1);
+q3 = t;
+q4 = 46 + 10*sin(time*0.06);
+q5 = bass_att;
+
+@comp
+#include "audio"
+
+fn rings(q: vec2f, c: vec2f, shift: f32) -> f32 {
+  let d = q - c;
+  let a = abs(atan2(d.y, d.x)) / PI;
+  let r = length(d) + wave_soft(0.05 + a * 0.9, 0.03) * 0.02;
+  let v = sin(r * u.q4 * PI - u.q3 * 5.0 + shift);
+  let soft = fwidth(r) * u.q4 * PI;
+  return smoothstep(-soft, soft, v);
+}
+
+fn comp(p: Pixel) -> vec3f {
+  let q = aspect_uv(p.uv_orig);
+  let a = vec2f(u.q1, u.q2);
+  var col: vec3f;
+  for (var i = 0; i < 3; i++) {
+    let shift = f32(i) * (0.35 + 0.35 * u.q5);
+    let v = rings(q, a, shift) - rings(q, -a, -shift);
+    col[i] = abs(v);
+  }
+  let paper = vec3f(0.96, 0.94, 0.88);
+  let ink = vec3f(0.05, 0.04, 0.1);
+  return mix(ink, paper, col) * (1.0 - 0.45 * p.rad * p.rad);
+}

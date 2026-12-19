@@ -1,0 +1,62 @@
+// Night sea: the spectrum stands on the horizon as northern lights and the
+// water reflects it. Bass makes the sea rougher, which breaks the reflection
+// up.
+
+@init
+wave_mode = 0;
+
+@frame
+q1 = time;
+q2 = 0.5 + 0.5*min(bass_att, 2);
+q3 = vol_att;
+
+@comp
+#include "noise"
+#include "color"
+#include "hash"
+#include "audio"
+
+fn sky(d: vec3f) -> vec3f {
+  let up = max(d.y, 0.0);
+  var col = mix(vec3f(0.02, 0.06, 0.12), vec3f(0.0, 0.005, 0.03), smoothstep(0.0, 0.5, up));
+
+  let x = d.x / max(d.z, 0.1) * 0.75;
+  let sway = 0.1 * snoise(vec2f(x * 2.0 + up, u.q1 * 0.12)) + 0.05 * snoise(vec2f(x * 6.0, u.q1 * 0.3));
+  let level = spectrum_soft(0.06 + abs(x + sway) * 0.85, 0.05);
+  let folds = 0.55 + 0.45 * snoise(vec2f(x * 9.0 + sway * 8.0, u.q1 * 0.2));
+  let reach = 0.05 + 0.32 * level * level;
+  let curtain = exp(-up / reach) * smoothstep(0.0, 0.05, up) * level * folds;
+  let hue = mix(vec3f(0.15, 1.0, 0.55), vec3f(0.55, 0.2, 1.0), clamp(up * 3.2 + 0.25 * sin(x * 3.0 + u.q1 * 0.1), 0.0, 1.0));
+  col += hue * curtain * 1.5;
+
+  let moon = length(vec2f(d.x / max(d.z, 0.1) - 0.42, d.y / max(d.z, 0.1) - 0.36));
+  col += vec3f(1.0, 0.95, 0.85) * (smoothstep(0.047, 0.043, moon) + exp(-moon * 9.0) * 0.14);
+  return col;
+}
+
+fn comp(p: Pixel) -> vec3f {
+  let q = aspect_uv(p.uv_orig);
+  let rd = normalize(vec3f(q.x, 0.1 - q.y, 1.0));
+  if (rd.y > 0.0) {
+    let cell = floor(q * 90.0);
+    let r = hash22(cell);
+    let twinkle = 0.6 + 0.4 * sin(u.q1 * (1.0 + 3.0 * r.x) + r.y * TAU);
+    let star = step(0.975, hash21(cell + 3.0)) * smoothstep(0.16, 0.0, length(fract(q * 90.0) - 0.3 - 0.4 * r));
+    return tonemap(sky(rd) + star * twinkle * 0.7);
+  }
+
+  let t = 1.0 / max(-rd.y, 0.002);
+  let at = rd.xz * t;
+  let k = u.q1;
+  let far = exp(-t * 0.035);
+  var slope = vec2f(0.0);
+  slope += vec2f(0.6, 0.8) * cos(dot(at, vec2f(0.6, 0.8)) * 2.1 + k * 1.1) * 0.06;
+  slope += vec2f(-0.8, 0.6) * cos(dot(at, vec2f(-0.8, 0.6)) * 3.7 + k * 1.6) * 0.045;
+  slope += (noise_hq(at * 0.11 + vec2f(k * 0.02, k * 0.03)).xy - 0.5) * 0.22;
+  slope += (noise_hq(at * 0.37 - vec2f(k * 0.05, -k * 0.04)).xy - 0.5) * 0.16;
+  let n = normalize(vec3f(-slope.x * u.q2 * far, 1.0, -slope.y * u.q2 * far));
+  var r = reflect(rd, n);
+  r.y = abs(r.y);
+  let fresnel = 0.12 + 0.88 * pow(1.0 - max(dot(n, -rd), 0.0), 4.0);
+  return tonemap(vec3f(0.0, 0.012, 0.025) + sky(r) * fresnel);
+}
